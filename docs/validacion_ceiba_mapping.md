@@ -32,8 +32,9 @@ El cierre local de BIO-H01 y los demás cierres técnicos conservan sus alcances
 18. [Resolución de la auditoría documental](#resolución-de-la-auditoría-documental)
 19. [Decisiones institucionales y preguntas históricas](#decisiones-institucionales-y-preguntas-históricas)
 20. [Condiciones para la migración efectiva](#condiciones-para-la-migración-efectiva)
-21. [Estructura definitiva propuesta para el documento Word](#estructura-definitiva-propuesta-para-el-documento-word)
-22. [Próximas actividades](#próximas-actividades)
+21. [Preparación del código operativo](#preparación-del-código-operativo)
+22. [Estructura definitiva propuesta para el documento Word](#estructura-definitiva-propuesta-para-el-documento-word)
+23. [Próximas actividades](#próximas-actividades)
 
 ## Contexto y alcance
 
@@ -1738,6 +1739,36 @@ Estas preguntas quedan abiertas para concertación. Las recomendaciones de la ma
 | Verificación posterior a la carga | Pendiente | Conciliar conteos, metadatos, identificadores, permisos y estados en el destino. |
 
 Las evidencias de este documento acreditan la validación técnica local y los cierres indicados. La publicación del código y el informe se programa como una sola entrega general. La aprobación institucional, la integración y la carga en Dataverse conservan su propio proceso.
+
+## Preparación del código operativo
+
+### PASO 14.2 · Inicialización opcional del origen Biocultural
+
+Esta intervención es posterior al cierre de la validación técnica del PASO 13.8. La comparación del PASO 14.1 confirmó que los PR #12 y #13 tienen historiales divergentes. Se mantiene el #13 como implementación principal porque integra `citation` en el flujo vigente de los cinco bloques. Del #12 se recuperó únicamente la protección que permite inicializar CEIBA sin configurar el origen Biocultural. [PR #12](https://github.com/PEM-Humboldt/dataverse-migration-tools/pull/12) · [PR #13](https://github.com/PEM-Humboldt/dataverse-migration-tools/pull/13)
+
+La inicialización anterior de `Config()` en `src/config.py` entregaba a `NativeApi` el valor de `BIOCULTURAL_ORIGIN_URL` incluso cuando faltaba o estaba vacío. Una variable ausente producía `ApiUrlError` al construir la configuración y al importar el flujo CEIBA. Una cadena vacía construía un cliente sin un origen válido.
+
+**Código anterior**
+
+```python
+self.api_origin = NativeApi(self.dv_origin_url, self.dv_origin_api_token)
+```
+
+**Código corregido**
+
+```python
+self.api_origin = (
+    NativeApi(self.dv_origin_url, self.dv_origin_api_token)
+    if self.dv_origin_url
+    else None
+)
+```
+
+Las siete pruebas externas usaron variables sintéticas, interceptaron la carga de `.env` y bloquearon la red. Antes del cambio, cuatro pasaron, dos produjeron `ApiUrlError` y una falló por el cliente creado con la cadena vacía. Después, las siete pasaron. Se comprobó la inicialización de la ingesta, el mapeador y la reconstrucción de CEIBA mediante importaciones aisladas. También se comprobó la construcción del cliente con una URL sintética, su uso por un consumidor de Biocultural con respuesta simulada y la conservación de la configuración de destino.
+
+La única ejecución de la regresión acumulada, con las tres exclusiones históricas, registró 406 casos aprobados y los dos `xfail` estrictos de DESC-H01 y NOTE-H02, para un total de 408. Hubo cero fallos inesperados, `xpass` u omisiones. Las pruebas específicas se contabilizan por separado.
+
+La corrección conserva las interfaces, los atributos de configuración y las reglas de los cinco bloques. El flujo Biocultural sigue necesitando una URL válida antes de usar `api_origin`. Esta prueba de inicialización no verifica credenciales ni conectividad de origen o destino. La compatibilidad del validador y del CSV anteriores del PR #12 queda pendiente de confirmar con sus posibles consumidores. La integración con `develop` y la carga en Dataverse permanecen pendientes.
 
 ## Estructura definitiva propuesta para el documento Word
 
