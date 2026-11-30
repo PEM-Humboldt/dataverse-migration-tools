@@ -400,7 +400,7 @@ def check_and_update_subject(version):
 
     return version
 
-def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspondence, first):
+def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspondence, first, alias):
     print("==== Starting: Create_version ==============")
     logger.info("==== Starting: Create_version ==============")
     try:
@@ -431,7 +431,8 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
                     v = target_version['versionNumber']
                     vm = target_version['versionMinorNumber']
                 else:
-                    print("Nothing!? 0.0")
+                    v = '1'
+                    vm = '0'
 
             print(f"Running {v}-{vm} version")
             logger.info("--- Current version of dataset is : Major V: %s Minor V: %s", v, vm)
@@ -463,10 +464,10 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
                 print("--- About to upload first version with identifier: ", DOI)
                 if (v != ':draft'):
                     print("It's first but is a draft.")
-                    resp = config.api_target.create_dataset(config.dv_socioecologico_alias, payload, DOI, False)
+                    resp = config.api_target.create_dataset(alias, payload, DOI, False)
                 else:
                     print("It's first and NOT a draft.")
-                    resp = config.api_target.create_dataset(config.dv_socioecologico_alias, payload)
+                    resp = config.api_target.create_dataset(alias, payload)
                     if resp.status_code == 201:
                         ### IMPORTANTE sobre DOI AND DOI_NEW -> En un principio los dos son lo mismo, o 'None' o 'doi.../...'. En este punto
                         # se bifurca la cosa: DOI pasa a ser solo el identificador por ejemplo 5CKICO mientras que DOI_NEW se mantiene o pasa a ser
