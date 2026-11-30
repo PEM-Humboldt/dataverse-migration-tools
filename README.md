@@ -116,7 +116,18 @@ La estructura final se verá así:
 - `groups.json`: Grupos de GeoNetwork
 - `site.json`: Información de la instancia de GeoNetwork
 
-## Mapeo de metadatos
+## Mapeo de datos
+
+### BioCultural
+
+Para ejecutar el mapeo de los datos es necesario definir las siguientes variables adicionales:
+```
+TSV_FILES_PATH= # Ruta absoluta a los archivos TSV con los bloques de metadatos finales
+VOCABULARIES_PATH= # Ruta absoluta con el archivo excel de migración, donde esté la hoja "vocabularies" con el mapeo de vocabularios
+```
+
+Corra el script con:
+`python3 -m src.mapeo.init`
 
 ### GeoNetwork
 Para convertir la cosecha de GeoNetwork en registros de versión de Dataverse ejecute el script [geonetwork_mapping.py](/src/mapeo/geonetwork_mapping.py) después de la ingesta:
