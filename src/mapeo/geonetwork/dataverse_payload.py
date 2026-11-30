@@ -27,6 +27,8 @@ from src.mapeo.reconstruct_mapping import unflatten_dataset
 OPEN_ACCESS = "Fully open access (internal/external)"
 LICENSE_CC_BY_NC = {"name": "CC BY-NC 4.0", "uri": "https://creativecommons.org/licenses/by-nc/4.0/"}
 VERSION = "1.0"
+# keys of the version record that are not part of the creation payload
+VERSION_KEYS = {"files", "versionState", "versionNumber", "versionMinorNumber"}
 
 
 def attachment_name(attachment):
@@ -70,9 +72,14 @@ def dataset_version(fields, options, tsv_schema, record, with_files=False):
     are left to curation). Without an access type (record not in the inventory,
     decision of 19/11/2026, or «P»), the files are restricted and the record is a draft (load_options()).
     fileAccessRequest is written even without files: it is a setting of the dataset, ready for the files.
+
+    versionState ("DRAFT" when load_options() marks the record as a draft, else "RELEASED"), versionNumber 1
+    and versionMinorNumber 0 tell the loader (create_version() in src/operaciones/carga/resources_upload.py)
+    whether to publish the dataset after creating it; clean_version() removes them before sending the payload.
     """
     access = options.get("accessType")
-    version = {}
+    version = {"versionState": "DRAFT" if options.get("draft") else "RELEASED",
+               "versionNumber": 1, "versionMinorNumber": 0}
     if access == OPEN_ACCESS:
         version["license"] = dict(LICENSE_CC_BY_NC)
     else:
@@ -103,6 +110,7 @@ def version_file_name(uuid, version=VERSION):
 
 def create_payload(version_rec):
     """Body of POST /api/dataverses/<collection>/datasets: the datasetVersion without the file entries
-    (the files are added afterwards by file_upload.py) and without the helper key sourceUrl."""
-    dv = {k: v for k, v in version_rec["datasetVersion"].items() if k != "files"}
+    (the files are added afterwards by file_upload.py) and without the version keys read by the loader
+    (versionState, versionNumber, versionMinorNumber)."""
+    dv = {k: v for k, v in version_rec["datasetVersion"].items() if k not in VERSION_KEYS}
     return {"datasetVersion": dv}
