@@ -12,7 +12,7 @@ from src.utilitarios.logger import logger
 config = Config()
 EML_PATTERN = re.compile(r"^eml-(\d+)(?:\.(\d+))?\.xml$")
 OUTPUT_DIR = f"{config.ceiba_data_dir}/{config.metadata_dir}"
-INLINE_TAGS = {"emphasis", "subscript", "superscript", "i", "b", "u"}
+INLINE_TAGS = {"emphasis", "subscript", "superscript", "i", "b", "u", "ulink"}
 LIST_TAGS = {"creator", "contact", "keyword", "keywordSet", "personnel", "associatedParty", "taxonClassification", "para"}
 
 def read_resources():

@@ -1,6 +1,10 @@
 
+import html
+import re
 import xml.etree.ElementTree as ET
 import io
+
+EML_INLINE_TO_HTML = {"emphasis": "em"}
 
 def parse_xml_with_prefixes(xml_bytes):
     """Parsing returns original prefixes instead of full url (gmd:, gco:, etc.)."""
@@ -23,8 +27,8 @@ def parse_xml_with_prefixes(xml_bytes):
 
     return root
 
-def clean_inline_text(element):
-    return " ".join("".join(element.itertext()).split())
+# def clean_inline_text(element):
+#     return " ".join("".join(element.itertext()).split())
 
 def validate_inline_tags_only(element, inline_tags):
     """Return True if the element has children, and ALL of them are formatting tags."""
@@ -40,6 +44,33 @@ def validate_inline_tags_only(element, inline_tags):
             return False
 
     return True
+
+def render_inline_tag(child) -> str:
+    tag = child.tag.split("}")[-1]
+
+    if tag == "ulink":
+        url = html.escape(child.attrib.get("url", ""), quote=True)
+        inner = "".join(render_inline_tag(c) for c in child) or (child.text or "")
+        inner_clean = re.sub(r"\s+", " ", inner).strip()
+        return f'<a href="{url}">{inner_clean or url}</a>'
+
+    parts = []
+    if child.text:
+        parts.append(html.escape(child.text))
+
+    for char in child:
+        parts.append(render_inline_tag(char))
+        if char.tail:
+            parts.append(html.escape(char.tail))
+
+    content = re.sub(r"\s+", " ", "".join(parts)).strip()
+
+    if tag in EML_INLINE_TO_HTML:
+        html_tag = EML_INLINE_TO_HTML[tag]
+        return f"<{html_tag}>{content}</{html_tag}>"
+
+
+    return content
 
 def xml_to_dict_tree(element, tags = {}):
     """Turns XML to a dictionary"""
@@ -61,7 +92,7 @@ def xml_to_dict_tree(element, tags = {}):
 
     # Checks if the element contains only formatting tags (e.g. <emphasis>) and returns the full text
     if validate_inline_tags_only(element, inline_tags):
-        return clean_inline_text(element)
+        return render_inline_tag(element)
 
     # Keeps the hierarchical tags
     data = {}
@@ -89,6 +120,9 @@ def xml_to_dict_tree(element, tags = {}):
             data[child.tag] = {} if child_val is None else child_val
         else:
             data[child.tag] = child_val
+
+        if child.tag.split("}")[-1] in inline_tags:
+            text_fragments.append(render_inline_tag(child))
 
         if child.tail and child.tail.strip():
             text_fragments.append(child.tail.strip())
