@@ -1,5 +1,6 @@
 from src.utilitarios.files import read_xlsx
 from src.utilitarios.logger import logger
+from src.formato.biocultural_format import inventory_key 
 
 def map_full_inventory(wb):
     """
@@ -31,8 +32,8 @@ def map_full_inventory(wb):
             if enlace.strip().lower().startswith(("http://i2d.humboldt", "https://i2d.humboldt")):
                 from src.formato.ceiba_format import extract_resource_name
                 resource_name = extract_resource_name(enlace)
-            elif enlace.strip().lower().startswith(("http://doi", "https://doi")):
-                resource_name = enlace.split("://")[-1]
+            elif inventory_key(enlace):
+                resource_name = inventory_key(enlace)
             else:
                 resource_name = enlace
 
