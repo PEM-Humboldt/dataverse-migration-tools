@@ -191,8 +191,8 @@ def update_files(files_list, total_files, DOI_NEW):
         metadata_json = {}
         if 'description' in file:
             metadata_json["description"] = file['description']
-        #if 'label' in file:
-        #    metadata_json["label"] = file['label']
+        if 'label' in file:
+           metadata_json["label"] = file['label']
         if 'directoryLabel' in file:
             metadata_json["directoryLabel"] = file['directoryLabel']
         if 'categories' in file:
@@ -215,6 +215,7 @@ def update_files(files_list, total_files, DOI_NEW):
             logger.critical("503 - Server {} is unavailable".format(config.dv_target_url))
             sys.exit()
 
+        total_files[old_id]['file'] = file
 
 def add_files(files_list, version, DOI_NEW, dir_path, total_files, doi_correspondances):
     print("====================== Loading files... =====================")
@@ -607,7 +608,6 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
                 if v != ':draft':
                     print("--- All the files were updated and this is NOT a draft. I'm going to publish the new version right now!! ")
                     status = publish_version(vm, DOI_NEW)
-                    #status = False
                     print("Finished publishing new version. STATUS HERE", status)
                     if status == False:
                         return False, correspondence, first, DOI, DOI_NEW
