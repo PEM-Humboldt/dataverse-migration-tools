@@ -2,38 +2,41 @@ import json
 import requests
 from pathlib import Path
 from src.formato.biocultural_format import extract_pid_identifier
-from src.utilitarios.files import read_csv, load_json_metadata
+from src.utilitarios.files import read_csv, read_json
 from src.utilitarios import logger
 from src.config import Config
 
 config = Config()
 
-def load(pid, identifier):    
+def load(file_metadata, version, pid, original_pid, total_files):    
+    try:
+        #metadata_files = (Path(config.dv_data_dir)/config.metadata_dir).glob(f"{identifier}-*.json")
 
-    metadata_files = (Path(config.dv_data_dir)/config.metadata_dir).glob(f"{identifier}-*.json")
+        print("=== Starting file upload ===")
+        if pid != original_pid:
+            identifier = extract_pid_identifier(original_pid)
+        else:
+            identifier = extract_pid_identifier(pid)
 
-    for file in metadata_files:
-        version_folder = file.stem
+        version_folder = Path(config.dv_data_dir) / config.files_dir / identifier 
+        if not version_folder.exists():
+            raise FileNotFoundError(f"The {version_folder} directory does not exists")
 
-        # Checks if folder [DOI]-[VERSION] exists
-        versions_files_path = Path(config.dv_data_dir) / config.files_dir / version_folder
-        if not versions_files_path.exists():
-            print(f"No existe la carpeta: {versions_files_path}")
-            continue
+        version_file = f"{identifier}-{version}"
+        data_file = file_metadata["dataFile"]
 
-        metadata = load_json_metadata(Path(config.dv_data_dir)/config.metadata_dir, file.name)
+        # Checks if file exists
+        file_path = version_folder / version_file / data_file['filename']
+        if not file_path.exists():
+            print(f"No existe el archivo {file_path}")
+            raise FileNotFoundError(f"The file {file_path} does not exists")
 
-        for file_metadata in metadata.get("datasetVersion").get("files", []):
-            data_file = file_metadata["dataFile"]
+        storage_id = direct_upload(pid, data_file['filesize'], file_path)
+        generate_json_data(pid, file_metadata, storage_id, total_files)
 
-            # Checks if file exists
-            file_path = versions_files_path / data_file['filename']
-            if not file_path.exists():
-                print(f"No existe el archivo {file_path}")
-                continue
-
-            storage_id = direct_upload(pid, data_file['filesize'], file_path)
-            generate_json_data(pid, file_metadata, storage_id)
+        return True
+    except Exception as e:
+        print("❌❌❌ Massive error in file upload is ", e)
 
 def direct_upload(pid, size, file_path):
     api_url = f"/api/datasets/:persistentId/uploadurls"
@@ -110,7 +113,7 @@ def direct_upload(pid, size, file_path):
 
     return data_storage_identifier
 
-def generate_json_data(pid, data, storage_id):
+def generate_json_data(pid, data, storage_id, total_files):
     json_data = {
         'description': data.get('description', ""),
         'categories':data.get('categories', []), 
@@ -120,6 +123,11 @@ def generate_json_data(pid, data, storage_id):
         'mimeType':data.get('dataFile').get('contentType'), 
         'checksum': {'@type': data['dataFile']['checksum']['type'], '@value': data['dataFile']['checksum']['value']}
     }
+
+    if 'directoryLabel' in data:
+        json_data['directoryLabel'] = data['directoryLabel']
+    if 'provFreeform' in data:
+        json_data['provFreeform'] = data['provFreeform']
 
     api_url = "/api/datasets/:persistentId/add"
     url = config.dv_target_url + api_url
@@ -138,21 +146,11 @@ def generate_json_data(pid, data, storage_id):
     )
     if not r.ok:
         raise RuntimeError(f"Error subiendo archivo a S3: {r.status_code} - {r.text}")
+
+    old_id = data["dataFile"]["id"]
+    new_id = r.json()['data']['files'][0]['dataFile']['id']
+    total_files[old_id] = {
+        'new_id': new_id,
+        'file': data
+    }
     
-    
-def main():
-    try:
-        datasets = read_csv(Path(config.dv_data_dir) / "inventory.csv")
-
-        for d in datasets:
-            pid = d['persistent_id']
-            identifier = extract_pid_identifier(pid)
-            
-            load(pid, identifier)
-
-            logger.info(f"Files correctly uploaded for dataset with PID {pid}")
-    except Exception as e:
-        logger.error("An error occured while saving the files.")
-
-if __name__ == '__main__':
-    main()

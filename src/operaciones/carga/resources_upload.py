@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from src.operaciones.carga.file_upload import load
 from src.config import Config
 from pyDataverse.models import Datafile
 import json
@@ -42,10 +43,10 @@ def check_lock(DOI_NEW):
                 logger.critical("503 - Server {} is unavailable".format(config.dv_target_url))
                 sys.exit()
             if lock.status_code != 200:
-                logger.error("check_lock func: lock status {} for {}".format(lock.status_code, DOI_NEW))
+                logger.error("❌ check_lock func: lock status {} for {}".format(lock.status_code, DOI_NEW))
                 return False
     except Exception as e:
-        logger.error("check_lock. Error {}, dataset {} ".format(e, DOI_NEW))
+        logger.error("❌ check_lock. Error {}, dataset {} ".format(e, DOI_NEW))
         return False
     return True
 
@@ -90,13 +91,14 @@ def publish_version(vm, DOI_NEW):
             resp = config.api_target.publish_dataset(DOI_NEW, 'major')
 
         print("--- After calling publish_dataset(), response is (fingers crossed): ", resp.json())
-        if resp.status_code == 200:
+        if resp.status_code in (200, 202):
+            check_lock(DOI_NEW)  # Espera a que termine 'finalizePublication'
             return True
         else:
-            logger.error("publish_version func: Error publishing dataset {} status {}".format(DOI_NEW, resp.status_code))
+            logger.error("❌ publish_version func: Error publishing dataset {} status {}".format(DOI_NEW, resp.status_code))
             return False
     except Exception as e:
-        logger.error("publish_version error. Error {}, dataset {} ".format(e, DOI_NEW))
+        logger.error("❌ publish_version error. Error {}, dataset {} ".format(e, DOI_NEW))
         return False
 
     return True
@@ -177,7 +179,7 @@ def delete_files(files_list, total_files, DOI_NEW):
         if req.status_code == 200 or req.status_code == 204:
             del total_files[old_id]
         else:
-            logger.error("delete_files func: Error to delete file in {}, with {}, status {}".format(DOI_NEW, url, req.status_code))
+            logger.error("❌ delete_files func: Error to delete file in {}, with {}, status {}".format(DOI_NEW, url, req.status_code))
             return False
     return True
 
@@ -214,7 +216,7 @@ def update_files(files_list, total_files, DOI_NEW):
             sys.exit()
 
 
-def add_files(files_list, DOI_NEW, dir_path, total_files):
+def add_files(files_list, version, DOI_NEW, dir_path, total_files, doi_correspondances):
     print("====================== Loading files... =====================")
     print("--- Dirpath: ", dir_path)
     print("--- Files list: ", files_list)
@@ -238,12 +240,12 @@ def add_files(files_list, DOI_NEW, dir_path, total_files):
 
             else:
                 typeFile = file["dataFile"]["contentType"]
-                if typeFile == "application/zip":
-                    filename_zip = True
-                    f_output = dir_path + '/' + filename
-                    f_input = dir_path + '/' +storageIdentifier
-                    with zipfile.ZipFile(f_output, 'w') as myzip:
-                        myzip.write(f_input, filename)
+                # if typeFile == "application/zip":
+                #     filename_zip = True
+                #     f_output = dir_path + '/' + filename
+                #     f_input = dir_path + '/' +storageIdentifier
+                #     with zipfile.ZipFile(f_output, 'w') as myzip:
+                #         myzip.write(f_input, filename)
 
             df = Datafile()
             logger.info("Type file {0}".format(typeFile))
@@ -274,43 +276,47 @@ def add_files(files_list, DOI_NEW, dir_path, total_files):
             logger.info(df.json());
             logger.info("It is filename {0}".format(filename))
 
-            # ------ This part was commented 
-            #if not filename_zip:
-            #    full_filename = dir_path + '/'  + storageIdentifier
-            #else:
-            #    full_filename = dir_path + '/' + filename
-            # ------ Until here
-            import os 
-            full_filename = os.path.join(dir_path, filename)
+            
+            load(file, version, DOI_NEW, doi_correspondances.get(DOI_NEW), total_files)
 
-            url = config.api_target.base_url_api_native
-            url += "/datasets/:persistentId/add?persistentId={0}".format(DOI_NEW)
-            files = {'file': (filename, open(full_filename, 'rb'), typeFile)}
-            headers = {'X-Dataverse-key': config.dv_target_api_token}
-            check = check_lock(DOI_NEW)
-            if check == False:
-                return check
-            resp = requests.post(url, data={"jsonData": df.json()}, files=files, headers=headers)
+            # # ------ This part was commented 
+            # #if not filename_zip:
+            # #    full_filename = dir_path + '/'  + storageIdentifier
+            # #else:
+            # #    full_filename = dir_path + '/' + filename
+            # # ------ Until here
+            # import os 
+            # full_filename = os.path.join(dir_path, filename)
 
-            if resp.status_code == 503:
-                logger.critical("503 - Server {} is unavailable".format(config.dv_target_url))
-                sys.exit()
-            if resp.status_code == 200:
-                old_id = file["dataFile"]["id"]
+            # url = config.api_target.base_url_api_native
+            # url += "/datasets/:persistentId/add?persistentId={0}".format(DOI_NEW)
+            # files = {'file': (filename, open(full_filename, 'rb'), typeFile)}
+            # headers = {'X-Dataverse-key': config.dv_target_api_token}
+            # check = check_lock(DOI_NEW)
+            # if check == False:
+            #     return check
+            # resp = requests.post(url, data={"jsonData": df.json()}, files=files, headers=headers)
 
-                total_files[old_id] = {
-                    'new_id': resp.json()['data']['files'][0]['dataFile']['id'],
-                    'file': file
-                }
-            else:
-                logger.error("add_files func: Error adding file. Error {}, filename {}, storageIdentifier {}, directory {}".format(resp.status_code, filename, storageIdentifier, dir_path) )
-                return False
+            # if resp.status_code == 503:
+            #     logger.critical("503 - Server {} is unavailable".format(config.dv_target_url))
+            #     sys.exit()
+            # if resp.status_code == 200:
+            #     old_id = file["dataFile"]["id"]
+
+            #     total_files[old_id] = {
+            #         'new_id': resp.json()['data']['files'][0]['dataFile']['id'],
+            #         'file': file
+            #     }
+            # else:
+            #     logger.error("add_files func: Error adding file. Error {}, filename {}, storageIdentifier {}, directory {}".format(resp.status_code, filename, storageIdentifier, dir_path) )
+            #     return False
 
         except Exception as e:
-            logger.error("add_files error. Error {}, filename {}, storageIdentifier {}, directory {}".format(e, filename, storageIdentifier, dir_path))
+            logger.error("❌ add_files error. Error {}, filename {}, storageIdentifier {}, directory {}".format(e, filename, storageIdentifier, dir_path))
             return False
 
     return True
+
 def clean_version(version):
     print("==== Starting: clean version function...")
     if 'id' in version:
@@ -400,7 +406,7 @@ def check_and_update_subject(version):
 
     return version
 
-def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspondence, first, alias):
+def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspondence, doi_correspondances, first, alias):
     print("==== Starting: Create_version ==============")
     logger.info("==== Starting: Create_version ==============")
     try:
@@ -435,6 +441,8 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
                     vm = '0'
 
             print(f"Running {v}-{vm} version")
+            version_number = f"{v}.{vm}" if v != ':draft' else 'DRAFT'
+
             logger.info("--- Current version of dataset is : Major V: %s Minor V: %s", v, vm)
 
             if 'datasetId' in target_version:
@@ -473,7 +481,7 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
                         # se bifurca la cosa: DOI pasa a ser solo el identificador por ejemplo 5CKICO mientras que DOI_NEW se mantiene o pasa a ser
                         # 'doi.../...'
                         DOI_NEW = resp.json()['data']['persistentId']
-                        print("❗ IMPORTANT : THIS IS THE DOI CREATED IN TARGET (should be the original). New is ", DOI_NEW, " original is ", DOI)
+                        print("❗ IMPORTANT : THIS IS THE DOI CREATED IN TARGET. New is ", DOI_NEW, " original is ", DOI)
                     else:
                         print("❗ Something may have happened. Check response below.")
                         print(resp.json())
@@ -501,11 +509,9 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
 
                     correspondence[old_dataset_id] = new_dataset_id # old dataset id with new one
 
-                    # print(" IMPORTANT!!!!!!!!!!!!!!!!!!! ----> Temporarily commenting add_files(), I need to check this later!!!")
-
                     print("--- About to add files to newly created dataset", files_list,  DOI_NEW, dir_path, total_files)
-                    #status = add_files(files_list,  DOI_NEW, dir_path, total_files)
-                    status = True # Setting to True for testing only, this line most be deleted after !!!!!!
+                    doi_correspondances[DOI_NEW] = DOI
+                    status = add_files(files_list, version_number, DOI_NEW, dir_path, total_files, doi_correspondances)
                     print("File upload done. Status is ", status)
 
                     if status == False:
@@ -517,7 +523,7 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
                         if status == False:
                             return False, correspondence, first, DOI, DOI_NEW
                 else:
-                    logger.error("create_version func: Create dataset error for {}, status {}".format( DOI, resp.status_code))
+                    logger.error("❌ create_version func: Create dataset error for {}, status {}".format( DOI, resp.status_code))
                     return False, correspondence, first, DOI, DOI_NEW
             # 5. If it's not a first version, it updated (put_request) metadatablocks and then checks for new/modified/deleted files.
             # 6. If new version is not a draft, then it publishes it.
@@ -531,14 +537,14 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
 
                 # Checks the current dataset's ID
                 api_url = "/api/datasets/:persistentId?persistentId={0}".format(DOI_NEW)
-                url = config.dv_origin_url + api_url 
+                url = config.dv_target_url + api_url 
                 r = config.api_target.get_request(url, auth=True)
                 dataset_id = r.json()['data']['id']
 
                 # Uses said ID to send the put_request to update the metadata
                 payload['datasetId']=dataset_id
                 api_url = "/api/datasets/:persistentId/versions/:draft?persistentId={0}".format(DOI_NEW)
-                url = config.dv_origin_url + api_url 
+                url = config.dv_target_url + api_url 
                 check_lock(DOI_NEW)
                 r = config.api_target.put_request(url, data=json.dumps(payload), auth=True)
 
@@ -559,60 +565,61 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
                 print("Total files: ", total_files)
 
                 # Delete files
-                # du_files = check_delete_files(files_list, total_files)
-                # print("--- Deleting files ... ", du_files)
-                # if len(du_files) > 0:
-                #     status = delete_files(du_files, total_files, DOI_NEW)
-                #     if status == False:
-                #         return False, correspondence, first
-                #     r = config.api_target.get_dataset(DOI_NEW, ":latest")
-                #     if r.status_code == 503:
-                #         logger.critical("503 - Server {} is unavailable".format(config.dv_target_url))
-                #         sys.exit()
-                #     if r.status_code != 200:
-                #         logger.error("create_version func: Get dataset metadata error for {}, status {}".format(DOI, r.status_code ))
-                #         return False, correspondence, first
-                #     fields = r.json()['data']['latestVersion']['metadataBlocks']['citation']['fields']
-                #     for field in fields:
-                #         if field['typeName'] == 'producer':
-                #             fs = payload['metadataBlocks']['citation']['fields']
-                #             ex = False
-                #             for f in fs:
-                #                 if field['typeName'] == 'producer':
-                #                     ex = True
-                #                     break
-                #             if not ex:
-                #                 payload['metadataBlocks']['citation']['fields'].append(field)
-                #             break
+                du_files = check_delete_files(files_list, total_files)
+                print("--- Deleting files ... ", du_files)
+                if len(du_files) > 0:
+                    status = delete_files(du_files, total_files, DOI_NEW)
+                    if status == False:
+                        return False, correspondence, first
+                    r = config.api_target.get_dataset(DOI_NEW, ":latest")
+                    if r.status_code == 503:
+                        logger.critical("503 - Server {} is unavailable".format(config.dv_target_url))
+                        sys.exit()
+                    if r.status_code != 200:
+                        logger.error("❌ create_version func: Get dataset metadata error for {}, status {}".format(DOI, r.status_code ))
+                        return False, correspondence, first
+                    fields = r.json()['data']['latestVersion']['metadataBlocks']['citation']['fields']
+                    for field in fields:
+                        if field['typeName'] == 'producer':
+                            fs = payload['metadataBlocks']['citation']['fields']
+                            ex = False
+                            for f in fs:
+                                if field['typeName'] == 'producer':
+                                    ex = True
+                                    break
+                            if not ex:
+                                payload['metadataBlocks']['citation']['fields'].append(field)
+                            break
 
-                # # Add files
-                # print("--- Adding files ...")
-                # a_files = check_add_files(files_list, total_files)
-                # print("These are the new files found:", a_files)
-                # status = add_files(a_files[0], DOI_NEW, dir_path, total_files)
-                # print("Finished adding the new files. Status =>", status)
-                # if status == False:
-                #     return False, correspondence, first, DOI, DOI_NEW
+                # Add files
+                print("--- Adding files ...")
+                a_files = check_add_files(files_list, total_files)
+                print("These are the new files found:", a_files)
+                status = add_files(a_files[0],version_number, DOI_NEW, dir_path, total_files, doi_correspondances)
+                print("Finished adding the new files. Status =>", status)
+                if status == False:
+                    return False, correspondence, first, DOI, DOI_NEW
 
-                # print("I'm about to update files...")
-                # update_files(a_files[1], total_files, DOI_NEW)
+                print("I'm about to update files...")
+                update_files(a_files[1], total_files, DOI_NEW)
 
                 print("In this version: ", v)
                 if v != ':draft':
                     print("--- All the files were updated and this is NOT a draft. I'm going to publish the new version right now!! ")
                     status = publish_version(vm, DOI_NEW)
+                    #status = False
                     print("Finished publishing new version. STATUS HERE", status)
                     if status == False:
                         return False, correspondence, first, DOI, DOI_NEW
 
         except Exception as e:
-            logger.error("create_version func: dataset {} Error {}".format(DOI,e))
+            logger.error("❌ create_version func: dataset {} Error {}".format(DOI,e))
             return False, correspondence, first, DOI, DOI_NEW
 
         return True, correspondence, first, DOI, DOI_NEW
     except Exception as e:
-        logger.error("An error occured while creating the versions.", e)
-        print("ERROR while creating the versions. Check logs!")
+        logger.error("❌ An error occured while creating the versions.", e)
+        print("❌ ERROR while creating the versions. Check logs!")
 
 def get_datasets(parent, datasets):
 
@@ -698,19 +705,19 @@ def main():
                 #if cv_status == False:
                 #    break
                 if cv_status == False:
-                    logger.error("main func: Cannot create version for {}".format(DOI))
+                    logger.error("❌ main func 3: Cannot create version for {}".format(DOI))
                     #continue
                     raise RuntimeError(f"Massive error. Can't create {version.name}")
                 now = datetime.now()
                 logger.info("Dataset {} ended {} ".format(directory, now))
         except Exception as e:
-            logger.error("Error with dataset {}, Error {}".format( directory, e))
+            logger.error("❌ Error with dataset 3 {}, Error {}".format( directory, e))
         try:
             for t in total_files:
                 all_total_files[t] = total_files[t]["new_id"]
         except Exception as e:
-            print("An exception occured! Check the logs for more info.")
-            logger.error(e)
+            print("❌ An exception occured! Check the logs for more info.")
+            logger.error("❌", e)
     
     with open('correspondence_old_new.json', 'w') as outfile:
         json.dump(correspondence, outfile, indent=4, sort_keys=True)

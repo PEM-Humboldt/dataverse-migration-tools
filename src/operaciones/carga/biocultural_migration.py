@@ -18,9 +18,10 @@ def main():
     logger.info(f"Number of mapped resources to upload: {num_dirs}")
     correspondence = {}
     all_total_files = {}
+    doi_correspondances = {}
     for directory in mapped_datasets.iterdir():
         print(f"/////////////// Starting to upload data for {directory.name} ///////////////")
-        logger.info(f"/////////////// Starting to upload data for {directory.name} ///////////////")
+        logger.info(f"/////////////// ----------------------------------- Starting to upload data for {directory.name} ///////////////")
         try:
             now = datetime.now()
             logger.info("Dataset {} started {} ".format(directory, now))
@@ -66,9 +67,9 @@ def main():
 
                 logger.info(f"==== Starting Version creation now for {DOI}")
 
-                cv = create_version(version_data, only, DOI, DOI_NEW, dir_path, total_files, correspondence, first, config.dv_socioecologico_alias)
+                cv = create_version(version_data, only, DOI, DOI_NEW, dir_path, total_files, correspondence, doi_correspondances, first, config.dv_socioecologico_alias)
 
-                print("--- Final response aster create_version is ", cv)
+                print("--- Final response after create_version is ", cv)
                 correspondence = cv[1]
                 cv_status = cv[0]
                 first = cv[2]
@@ -76,19 +77,19 @@ def main():
                 #if cv_status == False:
                 #    break
                 if cv_status == False:
-                    logger.error("main func: Cannot create version for {}".format(DOI))
+                    logger.error("❌ main func 1: Cannot create version for {}".format(DOI))
                     #continue
-                    raise RuntimeError(f"Massive error. Can't create {version.name}")
+                    raise RuntimeError(f"❌ Massive error. Can't create {version.name}")
                 now = datetime.now()
                 logger.info("Dataset {} ended {} ".format(directory, now))
         except Exception as e:
-            logger.error("Error with dataset {}, Error {}".format( directory, e))
+            logger.error("❌ Error with dataset 1 {}, Error {}".format( directory, e))
         try:
             for t in total_files:
                 all_total_files[t] = total_files[t]["new_id"]
         except Exception as e:
-            print("An exception occured! Check the logs for more info.")
-            logger.error(e)
+            print("❌ An exception occured! Check the logs for more info.")
+            logger.error("❌ nothing all wrong", e)
     
     with open('correspondence_old_new.json', 'w') as outfile:
         json.dump(correspondence, outfile, indent=4, sort_keys=True)

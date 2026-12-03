@@ -53,13 +53,13 @@ def main():
             #if cv_status == False:
             #    break
             if cv_status == False:
-                logger.error("main func: Cannot create version for {}".format(file.name))
+                logger.error("❌ main func 2: Cannot create version for {}".format(file.name))
                 #continue
                 raise RuntimeError(f"Massive error. Can't create {file.name}")
             now = datetime.now()
             logger.info("Dataset {} ended {} ".format(file, now))
         except Exception as e:
-            logger.error("Error with dataset {}, Error {}".format( file, e))
+            logger.error("Error with dataset 2 {}, Error {}".format( file, e))
         try:
             for t in total_files:
                 all_total_files[t] = total_files[t]["new_id"]
