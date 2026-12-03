@@ -4,8 +4,8 @@ from pathlib import Path
 import openpyxl
 
 from src.mapeo.reconstruct_mapping import load_dv_schemas, unflatten_dataset
-from src.mapeo.biocultural_mapping_example import migrate_access, migrate_altered, migrate_bounding_boxes, migrate_contractors, migrate_data_collection_situation, migrate_data_collectors, migrate_date, migrate_external_references, migrate_geographic_coverage, migrate_geographic_unit, migrate_grant_numbers, migrate_institute_parties, migrate_institutional_projects, migrate_keywords, migrate_language, migrate_operations, migrate_periods, migrate_release_date, migrate_vocabulary, state_table, vocabulary_table
-from src.formato.utilitarios.mapping import normalize_string
+from src.mapeo.biocultural_aux_functions import migrate_access, migrate_altered, migrate_bounding_boxes, migrate_contractors, migrate_data_collection_situation, migrate_data_collectors, migrate_date, migrate_external_references, migrate_geographic_coverage, migrate_geographic_unit, migrate_grant_numbers, migrate_institute_parties, migrate_institutional_projects, migrate_keywords, migrate_language, migrate_operations, migrate_periods, migrate_release_date, migrate_vocabulary, state_table, vocabulary_table
+from formato.utilitarios.utils import normalize_string
 from src.utilitarios.files import read_json, read_xlsx, write_json
 from src.config import Config
 from src.utilitarios.logger import logger
