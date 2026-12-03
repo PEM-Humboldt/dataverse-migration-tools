@@ -1,6 +1,6 @@
 from src.utilitarios.files import read_xlsx
 from src.utilitarios.logger import logger
-from src.formato.biocultural_format import inventory_key 
+from src.formato.utilitarios.utils import inventory_key 
 
 def map_full_inventory(wb):
     """

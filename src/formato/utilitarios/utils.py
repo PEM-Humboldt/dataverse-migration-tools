@@ -1,5 +1,7 @@
 import re
 
+DOI_IN_URL = re.compile(r"(?:doi[:/]|doi\.org/)(10\.\d+/[^\s?&#]+)", re.IGNORECASE)
+
 def normalize_string(texto):
     # Unifica saltos de línea (\r\n, \r, \n) a \n
     texto = re.sub(r"\r\n?|\n", "\n", texto)
@@ -10,3 +12,8 @@ def normalize_string(texto):
     # Colapsa múltiples espacios o tabs horizontales en un espacio
     texto = re.sub(r"[ \t]+", " ", texto)
     return texto.strip()
+
+def inventory_key(url):
+    """Return the dataset identifier («doi:10.xxxx/XXXXXX») found in an inventory URL, or None."""
+    match = DOI_IN_URL.search(str(url or ""))
+    return f"doi:{match.group(1).rstrip('/.')}" if match else None
