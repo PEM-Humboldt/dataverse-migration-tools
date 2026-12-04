@@ -217,7 +217,7 @@ def update_files(files_list, total_files, DOI_NEW):
 
         total_files[old_id]['file'] = file
 
-def add_files(files_list, version, DOI_NEW, dir_path, total_files, doi_correspondances):
+def add_files(files_list, version, DOI, DOI_NEW, dir_path, total_files):
     print("====================== Loading files... =====================")
     print("--- Dirpath: ", dir_path)
     print("--- Files list: ", files_list)
@@ -278,7 +278,7 @@ def add_files(files_list, version, DOI_NEW, dir_path, total_files, doi_correspon
             logger.info("It is filename {0}".format(filename))
 
             
-            load(file, version, DOI_NEW, doi_correspondances.get(DOI_NEW), total_files)
+            load(file, version, DOI_NEW, DOI, total_files)
 
             # # ------ This part was commented 
             # #if not filename_zip:
@@ -424,7 +424,7 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
 
             if 'versionState' in target_version:
                 if target_version['versionState'] == 'DEACCESSIONED':
-                    return True, correspondence, first
+                    return True, correspondence, first, DOI, DOI_NEW, doi_correspondances
                 if target_version['versionState'] == 'DRAFT':
                     v = ':draft'
                     vm = 0
@@ -472,10 +472,10 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
             if first:
                 print("--- About to upload first version with identifier: ", DOI)
                 if (v != ':draft'):
-                    print("It's first but is a draft.")
+                    print("It's first but is NOT a draft. Keep")
                     resp = config.api_target.create_dataset(alias, payload, DOI, False)
                 else:
-                    print("It's first and NOT a draft.")
+                    print("It's first but is a draft.")
                     resp = config.api_target.create_dataset(alias, payload)
                     if resp.status_code == 201:
                         ### IMPORTANTE sobre DOI AND DOI_NEW -> En un principio los dos son lo mismo, o 'None' o 'doi.../...'. En este punto
@@ -511,21 +511,21 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
                     correspondence[old_dataset_id] = new_dataset_id # old dataset id with new one
 
                     print("--- About to add files to newly created dataset", files_list,  DOI_NEW, dir_path, total_files)
-                    doi_correspondances[DOI_NEW] = DOI
-                    status = add_files(files_list, version_number, DOI_NEW, dir_path, total_files, doi_correspondances)
+                    doi_correspondances[DOI] = DOI_NEW
+                    status = add_files(files_list, version_number, DOI, DOI_NEW, dir_path, total_files)
                     print("File upload done. Status is ", status)
 
                     if status == False:
-                        return False, correspondence, first, DOI, DOI_NEW
+                        return False, correspondence, first, DOI, DOI_NEW, doi_correspondances
                     if v != ':draft':
                         print("--- I SHOULD BE PUBLISHING!")
                         status = publish_version(vm, DOI_NEW)
                         print("--- And my status isssssssssssssssssssssssss", status)
                         if status == False:
-                            return False, correspondence, first, DOI, DOI_NEW
+                            return False, correspondence, first, DOI, DOI_NEW, doi_correspondances
                 else:
                     logger.error("❌ create_version func: Create dataset error for {}, status {}".format( DOI, resp.status_code))
-                    return False, correspondence, first, DOI, DOI_NEW
+                    return False, correspondence, first, DOI, DOI_NEW, doi_correspondances
             # 5. If it's not a first version, it updated (put_request) metadatablocks and then checks for new/modified/deleted files.
             # 6. If new version is not a draft, then it publishes it.
             else:
@@ -554,14 +554,12 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
                     sys.exit()
                 if r.status_code != 200:
                     logger.error("❌ create_version func: Update dataset metadata error for {}, status {}".format(DOI, r.status_code) )
-                    return False, correspondence, first
+                    return False, correspondence, first, DOI, DOI_NEW, doi_correspondances
 
-                print("Checkpoint 3 (working with a non-first version) - Running as expected... ")
+                logger.info("✅ Put request worked correctly. Metadata is updated for new version!")
                 print("✅ Put request worked correctly. Metadata is updated for new version!")
 
                 # Starting files update
-                print("--- Updating files now. Side note: I haven't been able to correctly check the file upload/update yet, so I don't think it's going to work.")
-
                 print("Files list: ", files_list)
                 print("Total files: ", total_files)
 
@@ -571,14 +569,14 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
                 if len(du_files) > 0:
                     status = delete_files(du_files, total_files, DOI_NEW)
                     if status == False:
-                        return False, correspondence, first
+                        return False, correspondence, first, DOI, DOI_NEW, doi_correspondances
                     r = config.api_target.get_dataset(DOI_NEW, ":latest")
                     if r.status_code == 503:
                         logger.critical("503 - Server {} is unavailable".format(config.dv_target_url))
                         sys.exit()
                     if r.status_code != 200:
                         logger.error("❌ create_version func: Get dataset metadata error for {}, status {}".format(DOI, r.status_code ))
-                        return False, correspondence, first
+                        return False, correspondence, first, DOI, DOI_NEW, doi_correspondances
                     fields = r.json()['data']['latestVersion']['metadataBlocks']['citation']['fields']
                     for field in fields:
                         if field['typeName'] == 'producer':
@@ -596,10 +594,10 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
                 print("--- Adding files ...")
                 a_files = check_add_files(files_list, total_files)
                 print("These are the new files found:", a_files)
-                status = add_files(a_files[0],version_number, DOI_NEW, dir_path, total_files, doi_correspondances)
+                status = add_files(a_files[0],version_number, DOI, DOI_NEW, dir_path, total_files)
                 print("Finished adding the new files. Status =>", status)
                 if status == False:
-                    return False, correspondence, first, DOI, DOI_NEW
+                    return False, correspondence, first, DOI, DOI_NEW, doi_correspondances
 
                 print("I'm about to update files...")
                 update_files(a_files[1], total_files, DOI_NEW)
@@ -610,13 +608,13 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
                     status = publish_version(vm, DOI_NEW)
                     print("Finished publishing new version. STATUS HERE", status)
                     if status == False:
-                        return False, correspondence, first, DOI, DOI_NEW
+                        return False, correspondence, first, DOI, DOI_NEW, doi_correspondances
 
         except Exception as e:
             logger.error("❌ create_version func: dataset {} Error {}".format(DOI,e))
-            return False, correspondence, first, DOI, DOI_NEW
+            return False, correspondence, first, DOI, DOI_NEW, doi_correspondances
 
-        return True, correspondence, first, DOI, DOI_NEW
+        return True, correspondence, first, DOI, DOI_NEW, doi_correspondances
     except Exception as e:
         logger.error("❌ An error occured while creating the versions.", e)
         print("❌ ERROR while creating the versions. Check logs!")
@@ -718,7 +716,6 @@ def main():
         except Exception as e:
             print("❌ An exception occured! Check the logs for more info.")
             logger.error("❌", e)
-    
     with open('correspondence_old_new.json', 'w') as outfile:
         json.dump(correspondence, outfile, indent=4, sort_keys=True)
     with open('all_data_files.json', 'w') as outfile:
