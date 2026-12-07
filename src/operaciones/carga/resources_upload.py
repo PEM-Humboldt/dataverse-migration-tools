@@ -626,11 +626,8 @@ def main():
                 cv_status = cv[0]
                 first = cv[2]
                 print("............ Finishing. correspondance, cv_status, first: ", correspondence, cv_status, first)
-                #if cv_status == False:
-                #    break
                 if cv_status == False:
                     logger.error("❌ main func 3: Cannot create version for {}".format(DOI))
-                    #continue
                     raise RuntimeError(f"Massive error. Can't create {version.name}")
                 now = datetime.now()
                 logger.info("Dataset {} ended {} ".format(directory, now))

@@ -2,7 +2,6 @@ import json
 import requests
 from pathlib import Path
 from src.formato.biocultural_format import extract_pid_identifier
-from src.utilitarios import logger
 from src.config import Config
 
 config = Config()
