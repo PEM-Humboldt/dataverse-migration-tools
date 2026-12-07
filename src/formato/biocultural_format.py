@@ -1,6 +1,4 @@
 from pathlib import Path
-import re
-
 import openpyxl
 from src.formato.utilitarios.utils import inventory_key
 from src.formato.utilitarios.map_inventory import map_full_inventory

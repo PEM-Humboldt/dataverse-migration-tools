@@ -2,7 +2,6 @@ import json
 import requests
 from pathlib import Path
 from src.formato.biocultural_format import extract_pid_identifier
-from src.utilitarios.files import read_csv, read_json
 from src.utilitarios import logger
 from src.config import Config
 
@@ -10,8 +9,6 @@ config = Config()
 
 def load(file_metadata, version, pid, original_pid, total_files):    
     try:
-        #metadata_files = (Path(config.dv_data_dir)/config.metadata_dir).glob(f"{identifier}-*.json")
-
         print("=== Starting file upload ===")
         if pid != original_pid:
             identifier = extract_pid_identifier(original_pid)

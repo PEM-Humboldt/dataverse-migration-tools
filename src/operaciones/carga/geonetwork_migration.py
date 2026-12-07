@@ -1,7 +1,7 @@
 from datetime import datetime
 import json
 from pathlib import Path
-from src.operaciones.carga.resources_upload import take_version, create_version
+from src.operaciones.carga.resources_upload import create_version
 from src.config import Config
 from src.utilitarios.logger import logger
 
@@ -26,14 +26,10 @@ def main():
             logger.info("Dataset {} started {} ".format(file, now))
             total_files = json.loads('{}')
 
-            # Captures DOI (Dataset identifier)
             print("DIRECTORY ", file, " NAME ", file.name)
-            #DOI = config.prefix_DOI + "/" + file.name
             
             # Path where files are saved
             dir_path = Path(config.gn_data_dir) / "inventory"
-
-            #DOI_NEW = DOI
 
             # Reads version's stored json                 
             with open(file, 'r', encoding='utf-8') as file:
@@ -50,11 +46,8 @@ def main():
             cv_status = cv[0]
             first = cv[2]
             print("............ Finishing. correspondance, cv_status, first: ", correspondence, cv_status, first)
-            #if cv_status == False:
-            #    break
             if cv_status == False:
                 logger.error("❌ main func 2: Cannot create version for {}".format(file.name))
-                #continue
                 raise RuntimeError(f"Massive error. Can't create {file.name}")
             now = datetime.now()
             logger.info("Dataset {} ended {} ".format(file, now))
