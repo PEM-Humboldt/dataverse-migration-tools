@@ -140,7 +140,7 @@ def direct_upload_stream(pid, size, source_url, filename=""):
 
                 etag = s3_resp.headers.get("ETag")
                 if not etag:
-                    raise RuntimeError(f"No se recibió ETag para la parte {part_number}")
+                    raise RuntimeError(f"No ETag was generated for {part_number}")
 
                 etags[part_number] = etag
                 logger.info(f"    OK -> Part {part_number}/{total_parts} uploaded ({len(chunk) / (1024*1024):.1f} MB)")
@@ -167,7 +167,7 @@ def direct_upload_stream(pid, size, source_url, filename=""):
             )
 
             if not s3_resp.ok:
-                raise RuntimeError(f"Error subiendo archivo a S3: {s3_resp.status_code} - {s3_resp.text}")
+                raise RuntimeError(f"Error while uploading file to S3: {s3_resp.status_code} - {s3_resp.text}")
 
     return data_storage_identifier, md5_hash.hexdigest()
 
@@ -188,11 +188,11 @@ def direct_upload(pid, size, file_path):
                 )
 
                 if not response.ok:
-                    raise RuntimeError(f"Error subiendo archivo a S3: {response.status_code} - {response.text}")
+                    raise RuntimeError(f"Error while uploading file to S3: {response.status_code} - {response.text}")
                 
                 etag = response.headers.get("ETag")
                 if not etag:
-                    raise RuntimeError(f"No se recibió ETag para la parte {part_number}")
+                    raise RuntimeError(f"No ETag was generated for {part_number}")
                 
                 etags[part_number] = etag
 
@@ -217,7 +217,7 @@ def direct_upload(pid, size, file_path):
             )
 
             if not response.ok:
-                raise RuntimeError(f"Error subiendo archivo a S3: {response.status_code} - {response.text}")
+                raise RuntimeError(f"Error while uploading file to S3: {response.status_code} - {response.text}")
 
     return data_storage_identifier
 
@@ -253,7 +253,7 @@ def generate_json_data(pid, data, storage_id, total_files):
         headers={"X-Dataverse-key": config.dv_target_api_token},
     )
     if not r.ok:
-        raise RuntimeError(f"Error subiendo archivo a S3: {r.status_code} - {r.text}")
+        raise RuntimeError(f"Error while uploading file to S3: {r.status_code} - {r.text}")
 
     if data.get("dataFile").get("id"):
         old_id = data["dataFile"]["id"]

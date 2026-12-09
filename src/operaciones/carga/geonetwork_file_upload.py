@@ -60,7 +60,7 @@ def load_resource_files(pid, files_list, reporte_rows, fieldnames, max_workers=3
             logger.info(f"OK! file {filename} uploaded.")
 
         except Exception as e:
-            logger.error(f"[ERROR] Falló {filename} en {pid}: {e}")
+            logger.error(f"[ERROR] failed {filename} for {pid}: {e}")
             row = {
                 "pid": pid,
                 "filename": filename,
