@@ -114,6 +114,14 @@ La estructura final se verá así:
 - `groups.json`: Grupos de GeoNetwork
 - `site.json`: Información de la instancia de GeoNetwork
 
+## Carga de datos a Dataverse 6.10.1
+
+### BioCultural
+Para ejecutar la carga de datos a la instancia de Dataverse 6.10.1, corra el siguiente comando:
+```
+python3 -m src.operaciones.carga.biocultural_migration
+```
+
 ## Logs
 Podrá encontrar los archivos de logs en la carpeta [logs](/src/logs/).
 
