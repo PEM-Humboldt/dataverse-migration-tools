@@ -6,7 +6,7 @@ from pathlib import Path
 import urllib
 from src.formato.biocultural_format import extract_pid_identifier
 from src.config import Config
-from src.utilitarios import logger
+from src.utilitarios.logger import logger
 
 config = Config()
 
@@ -112,8 +112,10 @@ def direct_upload_stream(pid, size, source_url):
         leftover = bytearray()
 
         if len(urls) > 1:
+            logger.info(f"File divided in {len(urls)} chunks.")
             etags = {}
             part_size = response_data["partSize"]
+
             total_parts = len(urls)
 
             for part_number in sorted(urls.keys(), key=int):
@@ -141,7 +143,7 @@ def direct_upload_stream(pid, size, source_url):
                     raise RuntimeError(f"No se recibió ETag para la parte {part_number}")
 
                 etags[part_number] = etag
-                logger.info(f"    -> Parte {part_number}/{total_parts} subida ({len(chunk) / (1024*1024):.1f} MB)")
+                logger.info(f"    OK -> Part {part_number}/{total_parts} uploaded ({len(chunk) / (1024*1024):.1f} MB)")
 
             comp_resp = requests.put(
                 config.dv_target_url + response_data["complete"],
@@ -152,6 +154,8 @@ def direct_upload_stream(pid, size, source_url):
             if not comp_resp.ok:
                 raise RuntimeError(f"An error occured with multipart upload: {comp_resp.status_code} - {comp_resp.text}")
         else:
+            logger.info(f"File being streamed in one chunk.")
+
             chunk = read_exact_bytes(stream_iter, size, leftover)
             md5_hash.update(chunk)
 

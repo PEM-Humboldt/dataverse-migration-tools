@@ -12,6 +12,7 @@ def load_gn():
 
     try:
         test_pid = 'doi:10.21068/1HUTRM'
+        logger.info(f"=== Starting file upload for {test_pid}")
 
         gn_metadata_dir = Path(config.gn_data_dir) / config.metadata_dir
         json_files = list(gn_metadata_dir.glob("*.json"))
@@ -29,13 +30,13 @@ def load_gn():
     except Exception as e:
         logger.error("An error occured while saving the files.", e)
 
-def load_resource_files(pid, files_list, reporte_rows, fieldnames   ):
-    print("En load resource files")
+def load_resource_files(pid, files_list, reporte_rows, fieldnames):
     for file_metadata in files_list:
         filename = file_metadata['dataFile']['filename']
         size = int(file_metadata['dataFile']['filesize'])
         url = file_metadata['dataFile']['sourceUrl']
 
+        logger.info(f"Streaming file {filename} for {pid} - FILE SIZE: {size} - URL: {url}")
         try:
             storage_id, md5_val = direct_upload_stream(pid, size, url)
             total_files = []
@@ -52,6 +53,9 @@ def load_resource_files(pid, files_list, reporte_rows, fieldnames   ):
                 "estado": "OK",
                 "detalle": md5_val
             })
+
+            logger.info(f"OK! file {filename} uploaded.")
+
         except Exception as e:
             logger.error(f"[ERROR] Falló {filename} en {pid}: {e}")
             reporte_rows.append({
