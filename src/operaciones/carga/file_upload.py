@@ -98,7 +98,7 @@ def request_upload_urls(pid, size):
     }
     return urls, data_storage_identifier, response_data
 
-def direct_upload_stream(pid, size, source_url):
+def direct_upload_stream(pid, size, source_url, filename=""):
     urls, data_storage_identifier, response_data = request_upload_urls(pid, size)
 
     md5_hash = hashlib.md5()
@@ -112,12 +112,12 @@ def direct_upload_stream(pid, size, source_url):
         leftover = bytearray()
 
         if len(urls) > 1:
-            logger.info(f"File divided in {len(urls)} chunks.")
             etags = {}
             part_size = response_data["partSize"]
 
             total_parts = len(urls)
 
+            logger.info(f"[{filename}] File divided in {total_parts} chunks.")
             for part_number in sorted(urls.keys(), key=int):
                 s3_url = urls[part_number]
 
