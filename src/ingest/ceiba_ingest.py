@@ -125,6 +125,8 @@ def main():
     )
 
     inventory_mapping = []
+    detail = ''
+    not_published = 0
     for r in resources:
         try:
             data = process_metadata(r)
@@ -133,7 +135,12 @@ def main():
             write_json(full_dict, f"{OUTPUT_DIR}/{r.name}", "resource_metadata.json")
 
             export_file_references(r, data['latest_version'])
-            inventory_mapping.append({'resource': r.name, 'latest_version': data['latest_version']})
+            if data['latest_version'] is None:
+                detail = 'No published version found.'
+                not_published += 1
+            else:
+                detail = 'OK'
+            inventory_mapping.append({'resource': r.name, 'latest_version': data['latest_version'] if data['latest_version'] else 0, 'detail': detail })
             successes+=1 
         except Exception as e:
             logger.exception(f"Failed to process resource {r} - ERROR")
@@ -141,6 +148,8 @@ def main():
 
     write_csv(inventory_mapping, Path(config.ceiba_data_dir), 'inventory.csv')
     logger.info(f"Ceiba ingest finished - Number of SUCCESS: {successes} | Number of FAILS: {fails}")
+    logger.info(f"Ceiba ingest report: Total number of resources: {successes + fails} - Number of unpublished resources: {not_published} (will skip mapping) - Number of published resources: {successes + fails - not_published}")
+
 
 if __name__ == '__main__':
     main()

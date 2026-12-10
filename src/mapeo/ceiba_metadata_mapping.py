@@ -172,7 +172,7 @@ def map_records(with_files=False):
             version_record["datasetVersion"]["files"] = entries
             row_files = {"n_files": len(entries), "restricted_files": sum(e["restricted"] for e in entries),
                          "files_dir": Path(file_name).stem if entries else ""}
-        write_json(version_record, data_dir / config.metadata_dir, file_name)
+        write_json(version_record, data_dir / "final_mapped" , file_name)
         if options["draft"]:
             curation.append({"resource": name, "kind": "private_draft", "field": "", "value": record["ipt_status"],
                              "note": "recurso privado en el IPT: se carga sin publicar"})
