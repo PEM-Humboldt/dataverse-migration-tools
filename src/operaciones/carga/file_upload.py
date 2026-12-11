@@ -1,8 +1,12 @@
+import hashlib
 import json
 import requests
 from pathlib import Path
+
+import urllib
 from src.formato.biocultural_format import extract_pid_identifier
 from src.config import Config
+from src.utilitarios.logger import logger
 
 config = Config()
 
@@ -34,7 +38,31 @@ def load(file_metadata, version, pid, original_pid, total_files):
     except Exception as e:
         print("❌❌❌ Massive error in file upload is ", e)
 
-def direct_upload(pid, size, file_path):
+def encode_url(raw_url: str) -> str:
+    """Codifica espacios y tildes en la URL de GeoNetwork (ej. 'Mini SAT.jpg' -> 'Mini%20SAT.jpg')."""
+    parts = urllib.parse.urlsplit(raw_url)
+    return urllib.parse.urlunsplit((
+        parts.scheme,
+        parts.netloc,
+        urllib.parse.quote(parts.path),
+        parts.query,
+        parts.fragment,
+    ))
+
+def read_exact_bytes(stream_iter, num_bytes: int, leftover: bytearray):
+    while len(leftover) < num_bytes:
+        try:
+            chunk = next(stream_iter)
+            if chunk:
+                leftover.extend(chunk)
+        except StopIteration:
+            break
+
+    data = bytes(leftover[:num_bytes])
+    del leftover[:num_bytes]
+    return data
+
+def request_upload_urls(pid, size):
     api_url = f"/api/datasets/:persistentId/uploadurls"
     url = config.dv_target_url + api_url
 
@@ -62,6 +90,90 @@ def direct_upload(pid, size, file_path):
     else:
         urls = response_data["urls"]
 
+
+    response = {
+        'urls': urls,
+        'data_storage_identifier': data_storage_identifier,
+        'response_data': response_data
+    }
+    return urls, data_storage_identifier, response_data
+
+def direct_upload_stream(pid, size, source_url, filename=""):
+    urls, data_storage_identifier, response_data = request_upload_urls(pid, size)
+
+    md5_hash = hashlib.md5()
+    safe_url = encode_url(source_url)
+
+    with requests.get(safe_url, stream=True, timeout=120) as src_resp:
+        src_resp.raise_for_status()
+
+        # Streams file in 4mb chunks into buffer
+        stream_iter = src_resp.iter_content(chunk_size=4 * 1024 * 1024)
+        leftover = bytearray()
+
+        if len(urls) > 1:
+            etags = {}
+            part_size = response_data["partSize"]
+
+            total_parts = len(urls)
+
+            logger.info(f"[{filename}] File divided in {total_parts} chunks.")
+            for part_number in sorted(urls.keys(), key=int):
+                s3_url = urls[part_number]
+
+                chunk = read_exact_bytes(stream_iter, part_size, leftover)
+                
+                if not chunk:
+                    raise RuntimeError(f"Stream failed before downloading {part_number}")
+
+                md5_hash.update(chunk)
+
+                s3_resp = requests.put(
+                    url=s3_url,
+                    data=chunk,
+                    headers={"x-amz-tagging": "dv-state=temp"},
+                    timeout=300,
+                )
+
+                if not s3_resp.ok:
+                    raise RuntimeError(f"An error occured with {part_number} in S3: {s3_resp.status_code} - {s3_resp.text}")
+
+                etag = s3_resp.headers.get("ETag")
+                if not etag:
+                    raise RuntimeError(f"No ETag was generated for {part_number}")
+
+                etags[part_number] = etag
+                logger.info(f"    OK -> Part {part_number}/{total_parts} uploaded ({len(chunk) / (1024*1024):.1f} MB)")
+
+            comp_resp = requests.put(
+                config.dv_target_url + response_data["complete"],
+                json=etags,
+                headers={"X-Dataverse-key": config.dv_target_api_token},
+            )
+
+            if not comp_resp.ok:
+                raise RuntimeError(f"An error occured with multipart upload: {comp_resp.status_code} - {comp_resp.text}")
+        else:
+            logger.info(f"File being streamed in one chunk.")
+
+            chunk = read_exact_bytes(stream_iter, size, leftover)
+            md5_hash.update(chunk)
+
+            s3_resp = requests.put(
+                url=urls["1"],
+                data=chunk,
+                headers={"x-amz-tagging": "dv-state=temp"},
+                timeout=300,
+            )
+
+            if not s3_resp.ok:
+                raise RuntimeError(f"Error while uploading file to S3: {s3_resp.status_code} - {s3_resp.text}")
+
+    return data_storage_identifier, md5_hash.hexdigest()
+
+def direct_upload(pid, size, file_path):
+    urls, data_storage_identifier, response_data = request_upload_urls(pid, size)
+
     if len(urls) > 1:
         etags = {}
         part_size = response_data["partSize"]
@@ -76,11 +188,11 @@ def direct_upload(pid, size, file_path):
                 )
 
                 if not response.ok:
-                    raise RuntimeError(f"Error subiendo archivo a S3: {response.status_code} - {response.text}")
+                    raise RuntimeError(f"Error while uploading file to S3: {response.status_code} - {response.text}")
                 
                 etag = response.headers.get("ETag")
                 if not etag:
-                    raise RuntimeError(f"No se recibió ETag para la parte {part_number}")
+                    raise RuntimeError(f"No ETag was generated for {part_number}")
                 
                 etags[part_number] = etag
 
@@ -105,7 +217,7 @@ def direct_upload(pid, size, file_path):
             )
 
             if not response.ok:
-                raise RuntimeError(f"Error subiendo archivo a S3: {response.status_code} - {response.text}")
+                raise RuntimeError(f"Error while uploading file to S3: {response.status_code} - {response.text}")
 
     return data_storage_identifier
 
@@ -141,12 +253,13 @@ def generate_json_data(pid, data, storage_id, total_files):
         headers={"X-Dataverse-key": config.dv_target_api_token},
     )
     if not r.ok:
-        raise RuntimeError(f"Error subiendo archivo a S3: {r.status_code} - {r.text}")
+        raise RuntimeError(f"Error while uploading file to S3: {r.status_code} - {r.text}")
 
-    old_id = data["dataFile"]["id"]
-    new_id = r.json()['data']['files'][0]['dataFile']['id']
-    total_files[old_id] = {
-        'new_id': new_id,
-        'file': data
-    }
+    if data.get("dataFile").get("id"):
+        old_id = data["dataFile"]["id"]
+        new_id = r.json()['data']['files'][0]['dataFile']['id']
+        total_files[old_id] = {
+            'new_id': new_id,
+            'file': data
+        }
     
