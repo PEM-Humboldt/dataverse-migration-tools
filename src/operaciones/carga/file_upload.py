@@ -5,7 +5,7 @@ import requests
 from pathlib import Path
 
 import urllib
-from src.operaciones.carga.resources_upload import check_lock
+from src.utilitarios.migration import check_lock
 from src.formato.biocultural_format import extract_pid_identifier
 from src.config import Config
 from src.utilitarios.logger import logger

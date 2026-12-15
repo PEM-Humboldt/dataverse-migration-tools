@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from src.utilitarios.migration import check_lock
 from src.operaciones.carga.file_upload import load
 from src.config import Config
 from pyDataverse.models import Datafile
@@ -7,7 +8,6 @@ import json
 import sys
 import requests
 import io
-import time
 from datetime import datetime
 from src.utilitarios.logger import logger
 from src.utilitarios.files import write_json
@@ -23,32 +23,6 @@ def take_version(filename):
 
     major, minor = version.split(".")
     return (int(major), int(minor))
-
-def check_lock(DOI_NEW):
-    print("==== Starting Check lock...")
-    try:
-        lock = config.api_target.get_dataset_lock(DOI_NEW)
-        print("LOCK Response: ", lock)
-        if lock.status_code == 503:
-            logger.critical("503 - Server {} is unavailable".format(config.dv_target_url))
-            sys.exit()
-        a = 0
-        while len(lock.json()['data']) > 0 and a < 300:
-            print("I'm inside the while... status is:", lock.status_code)
-            logger.debug("Lock {} times {} {}".format(str(a), DOI_NEW, lock.json()))
-            time.sleep(10)
-            a = a + 1
-            lock = config.api_target.get_dataset_lock(DOI_NEW)
-            if lock.status_code == 503:
-                logger.critical("503 - Server {} is unavailable".format(config.dv_target_url))
-                sys.exit()
-            if lock.status_code != 200:
-                logger.error("❌ check_lock func: lock status {} for {}".format(lock.status_code, DOI_NEW))
-                return False
-    except Exception as e:
-        logger.error("❌ check_lock. Error {}, dataset {} ".format(e, DOI_NEW))
-        return False
-    return True
 
 def find_extension(originalFileFormat):
     original = originalFileFormat.lower()
