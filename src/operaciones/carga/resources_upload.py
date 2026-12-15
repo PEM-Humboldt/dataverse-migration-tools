@@ -220,10 +220,8 @@ def add_files(files_list, version, DOI, DOI_NEW, dir_path, total_files, alias, d
     print("--- Files list: ", files_list)
 
     for file in files_list:
-        logger.info("-----------------------");
         logger.info("==== Starting {0}".format(file["dataFile"]["filename"]))
         storageIdentifier = None
-        print("UNO")
         try:
             filename = file["dataFile"]["filename"]
             storageIdentifierId = file.get("dataFile").get("storageIdentifier")
@@ -244,11 +242,8 @@ def add_files(files_list, version, DOI, DOI_NEW, dir_path, total_files, alias, d
             else:
                 typeFile = file["dataFile"]["contentType"]
 
-            print("DOS")
-
             if alias == config.dv_biologico_alias:
                 if typeFile == "text/tab-separated-values":
-                    print("WWWWWWWWWWWWWWWWWWWWWWWW I SHOYLD BE INSIDE ALIAS ", alias)
                     typeFile = "text/plain"
                     file["dataFile"]["contentType"] = "text/plain"
                 value_key = next((k for k, v in doi_correspondances.items() if v == DOI_NEW), None)
@@ -282,8 +277,6 @@ def add_files(files_list, version, DOI, DOI_NEW, dir_path, total_files, alias, d
             if 'provFreeform' in file:
                 df_dict["provFreeform"] = file['provFreeform']
             
-            print("CUTRO")
-
             df.set(df_dict)
             logger.info(df.json());
             logger.info("It is filename {0}".format(filename))

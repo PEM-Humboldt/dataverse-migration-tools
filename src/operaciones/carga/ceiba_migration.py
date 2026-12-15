@@ -74,7 +74,6 @@ def main():
             first = cv[2]
             doi_correspondances = cv[5]
 
-            # Persistir progreso inmediatamente por si el script se interrumpe más adelante
             write_json(correspondence, Path(config.ceiba_data_dir), 'correspondence_old_new.json')
 
             print("............ Finishing. correspondance, cv_status, first: ", correspondence, cv_status, first)
