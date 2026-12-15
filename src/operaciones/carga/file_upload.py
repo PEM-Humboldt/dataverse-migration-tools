@@ -1,28 +1,37 @@
 import hashlib
 import json
+import time
 import requests
 from pathlib import Path
 
 import urllib
+from src.operaciones.carga.resources_upload import check_lock
 from src.formato.biocultural_format import extract_pid_identifier
 from src.config import Config
 from src.utilitarios.logger import logger
 
 config = Config()
 
-def load(file_metadata, version, pid, original_pid, total_files):    
+def load(file_metadata, version, pid, original_key, total_files, alias):    
     try:
         print("=== Starting file upload ===")
-        if pid != original_pid:
-            identifier = extract_pid_identifier(original_pid)
-        else:
-            identifier = extract_pid_identifier(pid)
+        print(f"Assigned PID {pid} VS original identifier {original_key}")
 
-        version_folder = Path(config.dv_data_dir) / config.files_dir / identifier 
+        match alias:
+            case config.dv_socioecologico_alias:
+                if pid != original_key:
+                    identifier = extract_pid_identifier(original_key)
+                else:
+                    identifier = extract_pid_identifier(pid)
+                version_folder = Path(config.dv_data_dir) / config.files_dir / identifier 
+                version_file = f"{identifier}-{version}"
+            case config.dv_biologico_alias:
+                version_folder = Path(config.ceiba_data_dir) / config.files_dir / f"{original_key}-1.0" 
+                version_file = ""
+
         if not version_folder.exists():
             raise FileNotFoundError(f"The {version_folder} directory does not exists")
 
-        version_file = f"{identifier}-{version}"
         data_file = file_metadata["dataFile"]
 
         # Checks if file exists
@@ -32,11 +41,26 @@ def load(file_metadata, version, pid, original_pid, total_files):
             raise FileNotFoundError(f"The file {file_path} does not exists")
 
         storage_id = direct_upload(pid, data_file['filesize'], file_path)
-        generate_json_data(pid, file_metadata, storage_id, total_files)
+
+        check_lock(pid)
+
+        for attempt in range(3):
+            try:
+                generate_json_data(pid, file_metadata, storage_id, total_files)
+                break
+            except RuntimeError as e:
+                if "400" in str(e) and attempt < 2:
+                    print(f"Reintentando registro de {data_file['filename']} (intento {attempt + 2}/3)...")
+                    time.sleep(3)
+                    check_lock(pid)
+                else:
+                    raise
 
         return True
     except Exception as e:
+        logger.exception("An error occured while uploading a file")
         print("❌❌❌ Massive error in file upload is ", e)
+        raise
 
 def encode_url(raw_url: str) -> str:
     """Codifica espacios y tildes en la URL de GeoNetwork (ej. 'Mini SAT.jpg' -> 'Mini%20SAT.jpg')."""

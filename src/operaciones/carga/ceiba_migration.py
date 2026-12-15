@@ -1,0 +1,121 @@
+from datetime import datetime
+import json
+from pathlib import Path
+from src.operaciones.carga.resources_upload import take_version, create_version
+from src.config import Config
+from src.utilitarios.logger import logger
+from src.utilitarios.files import write_csv, write_json
+
+config = Config()
+
+def checks_if_migrated(file_data, file):
+    eml_fields = file_data.get('datasetVersion', {}).get('metadataBlocks', {}).get('biologicalMetadata', {}).get('fields', [])
+    recurso_id = next((item["value"] for item in eml_fields if item.get("typeName") == "emlShortName"), file.stem)
+
+    return recurso_id
+
+def main():
+    logger.info("==== Starting Ceiba's resources upload to Dataverse version 6.10.1...")
+    now = datetime.now()
+    logger.info("Program started {}".format(now))
+    mapped_datasets = Path(config.ceiba_data_dir) / "final_mapped"
+    logger.info(f"Using {mapped_datasets} as source")
+    num_dirs = sum(1 for item in mapped_datasets.iterdir() if item.is_dir())
+    logger.info(f"Number of mapped resources to upload: {num_dirs}")
+    all_total_files = {}
+
+    doi_corr_path = Path(config.ceiba_data_dir) / 'doi_correspondance.json'
+    corr_path = Path(config.ceiba_data_dir) / 'correspondence_old_new.json'
+    doi_correspondances = json.loads(doi_corr_path.read_text(encoding='utf-8')) if doi_corr_path.exists() else {}
+    correspondence = json.loads(corr_path.read_text(encoding='utf-8')) if corr_path.exists() else {}
+
+    migration_report = []
+    for file in mapped_datasets.iterdir():
+        file_name = file.name
+        try:
+            print("FILEEEEEEEEEEEEEEE ", file, "===", file_name)
+            now = datetime.now()
+            logger.info("Dataset {} started {} ".format(file, now))
+            total_files = json.loads('{}')
+
+            # Path where files are saved
+
+            dir_path = Path(config.ceiba_data_dir) / "files" / file_name
+
+            only = True
+            DOI = None
+            DOI_NEW = None
+            first = True
+
+            logger.info(f"==== Starting Version creation now for {file_name}")
+
+            with open(file, 'r', encoding='utf-8') as f:
+                file_data = json.load(f)
+
+
+            # Checks if field already exists
+            recurso_id = checks_if_migrated(file_data, file)
+            if recurso_id in doi_correspondances:
+                logger.info(f"Omitiendo {file_name}: ya fue migrado con DOI {doi_correspondances[recurso_id]}")
+                migration_report.append({
+                    "original_resource": file_name,
+                    "eml_short_name": recurso_id,
+                    "new_doi": doi_correspondances[recurso_id],
+                    "status": "SKIPPING ALREADY EXISTS",
+                    "error_detail": ""
+                })
+                continue
+
+            cv = create_version(file_data, only, DOI, DOI_NEW, dir_path, total_files, correspondence, doi_correspondances, first, config.dv_biologico_alias)
+
+            print("--- Final response aster create_version is ", cv)
+            correspondence = cv[1]
+            cv_status = cv[0]
+            first = cv[2]
+            doi_correspondances = cv[5]
+
+            # Persistir progreso inmediatamente por si el script se interrumpe más adelante
+            write_json(correspondence, Path(config.ceiba_data_dir), 'correspondence_old_new.json')
+
+            print("............ Finishing. correspondance, cv_status, first: ", correspondence, cv_status, first)
+            if cv_status == False:
+                error_msg = cv[6] if len(cv) > 6 else f"Massive error. Can't create {file_name}"
+                logger.error("❌ main func 2: Cannot create version for {}".format(file_name))
+                raise RuntimeError(error_msg)
+            now = datetime.now()
+            logger.info("Dataset {} ended {} ".format(file, now))
+
+            # Guardamos el resumen de este dataset en el reporte
+            migration_report.append({
+                "original_resource": file_name,
+                "eml_short_name": recurso_id,
+                "new_doi": cv[4],
+                "status": "EXITOSO",
+                "error_detail": ""
+            })
+
+        except Exception as e:
+            logger.error("❌ Error with dataset 1 {}, Error {}".format( file_name, e))
+            migration_report.append({
+                "original_resource": file_name,
+                "eml_short_name": locals().get("recurso_id", ""),
+                "new_doi": doi_correspondances.get(locals().get("recurso_id", ""), ""),
+                "status": "ERROR",
+                "error_detail": str(e)
+            })
+        try:
+            for t in total_files:
+                all_total_files[t] = total_files[t]["new_id"]
+        except Exception as e:
+            print("❌ An exception occured! Check the logs for more info.")
+            logger.error("❌ An exception occured!", e)
+
+        if migration_report:
+            write_csv(migration_report, Path(config.ceiba_data_dir), 'migration_report.csv', migration_report[0].keys())
+        write_json(all_total_files, Path(config.ceiba_data_dir), 'all_data_files.json')
+
+    now = datetime.now()
+    logger.info("Program ended {}".format(now))
+
+if __name__ == "__main__":
+    main()
