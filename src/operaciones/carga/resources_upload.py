@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from src.operaciones.carga.geonetwork_file_upload import load_resource_files
 from src.utilitarios.migration import check_lock
 from src.operaciones.carga.file_upload import load
 from src.config import Config
@@ -255,8 +256,10 @@ def add_files(files_list, version, DOI, DOI_NEW, dir_path, total_files, alias, d
             logger.info(df.json());
             logger.info("It is filename {0}".format(filename))
 
-            
-            load(file, version, DOI_NEW, value_key, total_files, alias)
+            if alias == config.dv_goegrafico_alias:
+                load_resource_files(DOI_NEW, files_list)
+            else:
+                load(file, version, DOI_NEW, value_key, total_files, alias)
 
         except Exception as e:
             logger.error("❌ add_files error. Error {}, filename {}, storageIdentifier {}, directory {}".format(e, filename, storageIdentifier, dir_path))
@@ -364,6 +367,16 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
                     (f["value"] for f in eml_field if f.get("typeName") == "emlShortName"),
                     None  # Valor por defecto si no existe en ese dataset
                 )
+
+            if alias == config.dv_goegrafico_alias:
+                geonetwork_reference = target_version['metadataBlocks'].get('externalReferences', {})
+                external_fields = geonetwork_reference.get('fields', [])
+                for field in external_fields:
+                    if field.get('typeName') == 'externalReference':
+                        for ref in field.get('value', []):
+                            other_id = ref.get('externalReferenceOtherId', {})
+                            if other_id.get('value'):
+                                original_dataset_id = other_id.get('value')
 
             print(f"Running {v}-{vm} version")
             version_number = f"{v}.{vm}" if v != ':draft' else 'DRAFT'

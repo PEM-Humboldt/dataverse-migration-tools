@@ -18,6 +18,9 @@ def main():
     logger.info(f"Number of mapped resources to upload: {num_dirs}")
     correspondence = {}
     all_total_files = {}
+
+    doi_correspondances = {}
+
     for file in mapped_datasets.iterdir():
         print(f"/////////////// Starting to upload data for {file.name} ///////////////")
         logger.info(f"/////////////// Starting to upload data for {file.name} ///////////////")
@@ -39,12 +42,13 @@ def main():
             DOI = None
             DOI_NEW = None
             first = True
-            cv = create_version(file_data, only, DOI, DOI_NEW, dir_path, total_files, correspondence, first, config.dv_goegrafico_alias)
+            cv = create_version(file_data, only, DOI, DOI_NEW, dir_path, total_files, correspondence, doi_correspondances, first, config.dv_goegrafico_alias)
 
             print("--- Final response aster create_version is ", cv)
             correspondence = cv[1]
             cv_status = cv[0]
             first = cv[2]
+            doi_correspondances = cv[5]
             print("............ Finishing. correspondance, cv_status, first: ", correspondence, cv_status, first)
             if cv_status == False:
                 logger.error("❌ main func 2: Cannot create version for {}".format(file.name))
