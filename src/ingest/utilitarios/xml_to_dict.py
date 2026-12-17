@@ -27,9 +27,6 @@ def parse_xml_with_prefixes(xml_bytes):
 
     return root
 
-# def clean_inline_text(element):
-#     return " ".join("".join(element.itertext()).split())
-
 def validate_inline_tags_only(element, inline_tags):
     """Return True if the element has children, and ALL of them are formatting tags."""
     hijos = list(element)
