@@ -6,6 +6,18 @@ from src.utilitarios.logger import logger
 
 config = Config()
 
+def get_original_id(data):
+    geonetwork_reference = data['metadataBlocks'].get('externalReferences', {})
+    external_fields = geonetwork_reference.get('fields', [])
+    for field in external_fields:
+        if field.get('typeName') == 'externalReference':
+            for ref in field.get('value', []):
+                other_id = ref.get('externalReferenceOtherId', {})
+                if other_id.get('value'):
+                    return other_id.get('value')
+
+    return None
+
 def check_lock(DOI_NEW):
     print("==== Starting Check lock...")
     try:

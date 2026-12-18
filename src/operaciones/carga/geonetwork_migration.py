@@ -31,17 +31,11 @@ def main():
     migration_report = []
     for file in mapped_datasets.iterdir():
         file_name = file.name
-        print(file_name)
-        if file_name != '183fcdcf-9f66-4c01-a7b2-627376d10be3-1.0.json':
-            continue
-        print(f"/////////////// Starting to upload data for {file_name} ///////////////")
         logger.info(f"/////////////// Starting to upload data for {file_name} ///////////////")
         try:
             now = datetime.now()
             logger.info("Dataset {} started {} ".format(file, now))
             total_files = json.loads('{}')
-
-            print("DIRECTORY ", file, " NAME ", file_name)
             
             # Path where files are saved
             dir_path = Path(config.gn_data_dir) / "inventory"
@@ -70,7 +64,6 @@ def main():
             
             cv = create_version(file_data, only, DOI, DOI_NEW, dir_path, total_files, correspondence, doi_correspondances, first, config.dv_goegrafico_alias)
 
-            print("--- Final response aster create_version is ", cv)
             correspondence = cv[1]
             cv_status = cv[0]
             first = cv[2]
@@ -78,7 +71,6 @@ def main():
 
             write_json(correspondence, Path(config.ceiba_data_dir), 'correspondence_old_new.json')
 
-            print("............ Finishing. correspondance, cv_status, first: ", correspondence, cv_status, first)
             if cv_status == False:
                 logger.error("❌ main func 2: Cannot create version for {}".format(file.name))
                 raise RuntimeError(f"Massive error. Can't create {file.name}")
@@ -106,7 +98,6 @@ def main():
                 all_total_files[t] = total_files[t]["new_id"]
         except Exception as e:
             print("An exception occured! Check the logs for more info.")
-            logger.error(e)
 
         if migration_report:
             write_csv(migration_report, Path(config.gn_data_dir), 'migration_report.csv', migration_report[0].keys())
