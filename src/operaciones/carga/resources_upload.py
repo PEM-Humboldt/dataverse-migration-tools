@@ -243,7 +243,7 @@ def add_files(files_list, version, DOI, DOI_NEW, dir_path, total_files, alias, d
                 df_dict["provFreeform"] = file['provFreeform']
             
             df.set(df_dict)
-            logger.info("Current file is", df.json());
+            logger.info("Current file is %s", df.json());
 
             if alias == config.dv_goegrafico_alias:
                 load_resource_files(DOI_NEW, files_list)
@@ -392,16 +392,17 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
             # 3. Add files to version, if it has them.
             # 4. Checks if is a draft or a published version.
             if first:
-                logger.info("--- About to upload first version with identifier: ", DOI)
-                if (v != ':draft'):
-                    logger.info("It's first version and is NOT a draft. Keep DOI")
+                logger.info("--- About to upload first version with identifier: %s ", DOI)
+
+                # Keeps original DOI wether is draft or not
+                if alias == config.dv_socioecologico_alias:
                     resp = config.api_target.create_dataset(alias, payload, DOI, False)
                 else:
-                    logger.info("It's first but is a draft. Assigning a new DOI")
+                    logger.info("Assigning a new DOI")
                     resp = config.api_target.create_dataset(alias, payload)
                     if resp.status_code == 201:
                         DOI_NEW = resp.json()['data']['persistentId']
-                        logger.info("New DOI created in target. New is ", DOI_NEW, " original is ", DOI)
+                        logger.info("New DOI created in target. New is %s, original is %s", DOI_NEW, DOI)
                     else:
                         logger.warning("❗ Something may have happened. Check response below.")
                         logger.error("❌ create_version func: Create dataset error while assinging a new DOI for {}, status {} - {}".format(DOI, resp.status_code, resp.text))
@@ -414,7 +415,7 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
                 if resp.status_code == 200 or resp.status_code == 201:
                     first = False
                     new_dataset_id = resp.json()['data']['id']
-                    logger.info(" ✅ Creation of dataset's version was sucessfull. Dataset's ID is ", new_dataset_id)
+                    logger.info(" ✅ Creation of dataset's version was sucessfull. Dataset's ID is %s", new_dataset_id)
                     persistentId = resp.json()['data']['persistentId']
                     if DOI is None:
                         DOI_NEW=persistentId 
@@ -430,7 +431,7 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
 
                     correspondence[original_dataset_id] = new_dataset_id # old dataset id with new one
 
-                    logger.info("--- Starting file upload to newly created dataset. Files list is", files_list)
+                    logger.info("--- Starting file upload to newly created dataset. Files list is %s", files_list)
                     status = add_files(files_list, version_number, DOI, DOI_NEW, dir_path, total_files, alias, doi_correspondances)
 
                     if status == False:
@@ -476,7 +477,7 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
                 logger.info("✅ Put request worked correctly. Metadata is updated for new version.")
 
                 # Starting files update
-                logger.info("File update starting. Current files are: ", total_files)
+                logger.info("File update starting. Current files are: %s", total_files)
 
                 # Delete files
                 du_files = check_delete_files(files_list, total_files)
