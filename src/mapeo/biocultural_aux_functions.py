@@ -183,6 +183,8 @@ def migrate_geographic_coverage(entries, states):
     duplicate entries. Raises ValueError for a state value without a row in the table.
     """
     migrated = []
+    missing = []
+
     for entry in entries or []:
         e = {k: " ".join(v.split()) for k, v in entry.items() if isinstance(v, str) and v.strip()}
         state_values = [None]
@@ -190,13 +192,18 @@ def migrate_geographic_coverage(entries, states):
             source = e.pop("state")
             if source not in states:
                 logger.warning(f"== ERROR STATES == NO SE ENCONTRRÓ UN EQUIVALENTE PARA {source!r}")
-                raise ValueError(f"state value without a row in sheet vocabularies: {source!r}")
+                missing.append(f"value without a row in sheet vocabularies: {source!r}")
+                continue
+                #raise ValueError(f"state value without a row in sheet vocabularies: {source!r}")
             target, value = states[source]
             if target == "state":
                 state_values = [v.strip() for v in (value or "").split(";") if v.strip()] or [None]
             elif value:
                 if target in e:
-                    raise ValueError(f"{target} already has a value ({e[target]}); cannot add {value}")
+                    logger.warning(f"== ERROR STATES == NO SE ENCONTRRÓ UN EQUIVALENTE PARA {source!r}")
+                    missing.append(f"value without a row in sheet vocabularies: {source!r}")
+                    continue
+                    #raise ValueError(f"{target} already has a value ({e[target]}); cannot add {value}")
                 e[target] = value
                 if e.get("country", "Colombia") != "Colombia":
                     state_values = ["Other"]
@@ -214,7 +221,7 @@ def migrate_geographic_coverage(entries, states):
                     new["city"] = city
                 if new not in migrated:
                     migrated.append(new)
-    return migrated
+    return migrated, missing
 
 
 def migrate_geographic_unit(value):
@@ -272,15 +279,18 @@ def migrate_vocabulary(values, table):
     row to sheet `vocabularies` (new values appear when the platform is harvested again).
     """
     migrated = []
+    missing = []
     for value in values if isinstance(values, list) else [values]:
         if not isinstance(value, str) or not value.strip():
             continue
         key = " ".join(value.split())
         if key not in table:
             logger.warning(f"== ERROR VOCABULARIES === NO SE ENCONTRÓ UN EQUIVALENTE PARA: {key[:80]!r}")
-            raise ValueError(f"value without a row in sheet vocabularies: {key[:80]!r}")
+            missing.append(f"value without a row in sheet vocabularies: {key[:80]!r}.")
+            continue
+            #raise ValueError(f"value without a row in sheet vocabularies: {key[:80]!r}")
         migrated += [v for v in table[key] if v not in migrated]
-    return migrated
+    return migrated, missing
 
 
 COLLECTION_MODE_LABEL = "Descripción del modo de recolección:"
