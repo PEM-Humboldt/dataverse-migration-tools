@@ -36,7 +36,7 @@ pip install -r requirements.txt
 ```
 
 ### Archivo de configuración
-Se tiene un archivo de variables de ambiente [.env.example](/.env.example):
+Se tiene un archivo de variables de ambiente [env.example](/env.example):
 ```sh
     # Biocultural
     BIOCULTURAL_ORIGIN_URL="http://dataverse.localhost" # URL de la instancia de BioCultural de origen (de donde se descargarán los datos - sin slash al final)
@@ -74,7 +74,7 @@ Se tiene un archivo de variables de ambiente [.env.example](/.env.example):
 
 Genere su archivo `.env` copiando el `env.example`:
 ```sh
-cp .env.example .env
+cp env.example .env
 ```
 
 ## 1. Ingesta de datos
@@ -87,8 +87,8 @@ Para ingestar los metadatos y archivos de todos los recursos de BioCultural, eje
 python3 -m src.ingest.biocultural_ingest
 ```
 
-Los metadatos se almacenarán en la ruta establecida en el atributo `BIOCULTURAL_DATA_DIR/METADATA_DIR` del [.env](.env.example).
-Los archivos se almacenarán en la ruta establecida en el atributo `BIOCULTURAL_DATA_DIR/FILES_DIR` del [.env](.env.example).
+Los metadatos se almacenarán en la ruta establecida en el atributo `BIOCULTURAL_DATA_DIR/METADATA_DIR` del [.env](env.example).
+Los archivos se almacenarán en la ruta establecida en el atributo `BIOCULTURAL_DATA_DIR/FILES_DIR` del [.env](env.example).
 
 La estructura final se verá así:
 - Carpeta `collections`: Almacena un json para cada uno de los dataversos existentes, con información de sus datasets y dataversos hijos.
@@ -104,8 +104,8 @@ Para ingestar todos los metadatos y archivos de todos los recursos de Ceiba ejec
 python3 -m src.ingest.ceiba_ingest
 ```
 
-Los metadatos se almacenarán en la ruta establecida en el atributo `CEIBA_DATA_DIR/METADATA_DIR` del [.env](.env.example).
-Los archivos se almacenarán en la ruta establecida en el atributo `CEIBA_DATA_DIR/FILES_DIR` del [.env](.env.example).
+Los metadatos se almacenarán en la ruta establecida en el atributo `CEIBA_DATA_DIR/METADATA_DIR` del [.env](env.example).
+Los archivos se almacenarán en la ruta establecida en el atributo `CEIBA_DATA_DIR/FILES_DIR` del [.env](env.example).
 
 En la ruta donde se almacenen los metadatos (`CEIBA_DATA_DIR/METADATA_DIR`) se creará una carpeta para cada recurso. Dentro de cada directorio, se almacenará:
 - `files.json` para la ruta absoluta de los archivos del recurso.
@@ -119,7 +119,7 @@ python3 -m src.ingest.geonetwork_ingest
 
 > Nota: Tenga presente que GeoNetwork maneja más de 6000 recursos. La ejecución completa del script puede tomar varios minutos. Si desea hacer una prueba controlada, puede descomentar la línea 207 del script `geonetwork_ingest.py`
 
-Los metadatos se almacenarán en la ruta establecida en el atributo `GN_DATA_DIR` del [.env](.env.example).
+Los metadatos se almacenarán en la ruta establecida en el atributo `GN_DATA_DIR` del [.env](env.example).
 
 La estructura final tras la ingesta se verá así:
 - Carpeta `attachements`: Almacena un JSON para cada recurso en donde se referencian los archivos adjuntos a cada recurso con su url, tamaño y tipo de adjunto. Usa el ID del recurso como nombre de archivo (`[ID].json`) 
