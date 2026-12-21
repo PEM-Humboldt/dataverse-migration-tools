@@ -202,29 +202,39 @@ Los resultados se almacenarán en la ruta `GN_DATA_DIR`:
 
 Las tablas que usa el mapeo (correspondencia, variables de GeoNetwork, roles, organizaciones, personas, equivalencias, créditos, registros excluidos) son tablas revisadas a mano que contienen datos de los registros: nombres de personas, títulos, registros privados. Por eso **no se publican en este repositorio**: cada persona que ejecuta el mapeo las copia en [src/mapeo/geonetwork/tablas](/src/mapeo/geonetwork/tablas), donde git las ignora (regla `*.csv`). Su contenido, sus columnas y de dónde obtenerlas se describen en [tablas/README.md](/src/mapeo/geonetwork/tablas/README.md). El script se detiene si falta alguna. Un cambio de regla se hace en ellas o en las funciones de `src/mapeo/geonetwork/`.
 
-### BioCultural
-Para ejecutar la carga de datos a la instancia de Dataverse 6.10.1, corra el siguiente comando:
-```
-python3 -m src.operaciones.carga.biocultural_migration
-```
-
 ## Logs
 Podrá encontrar los archivos de logs en la carpeta [logs](/src/logs/).
 
 ## 3. Carga de datos
 
-### BioCultural
+Antes de iniciar con la carga de los recursos, asegúrese tener acceso a la instancia target final de DV 6.10.1 (`DV_TARGET_URL`) y contar con un token de administrador (`DV_TARGET_API_TOKEN`). Si desea o necesita levantar una instancia local, siga las indicaciones del repositorio interno.
 
-Para ejecutar el mapeo de los datos es necesario definir las siguientes variables adicionales:
+### Datos Socioecológicos
+
+Para ejecutar la carga de datos socioecológicos (`BIOCULTURAL_DATA_DIR/final_mapped`) a la instancia de Dataverse 6.10.1, ejecute el siguiente comando:
 ```
-TSV_FILES_PATH= # Ruta absoluta a los archivos TSV con los bloques de metadatos finales
-VOCABULARIES_PATH= # Ruta absoluta con el archivo excel de migración, donde esté la hoja "vocabularies" con el mapeo de vocabularios
+python3 -m src.operaciones.carga.biocultural_migration
 ```
 
-Corra el script con:
-`python3 -m src.mapeo.init
+El proceso se realizará para cada dataset y para cada versión, cargando los archivos adjuntos para cada una directamente a un bucket S3. Tenga presente que, al tener que realizar múltiples publicaciones por dataset, el proceso total de carga puede tardar aproximadamente 4 horas (para 90 recursos).
 
+### Datos Biológicos
+
+Para ejecutar la carga de datos biológicos (`CEIBA_DATA_DIR/final_mapped`) a la instancia de Dataverse 6.10.1, ejecute el siguiente comando:
+```
+python3 -m src.operaciones.carga.ceiba_migration
+```
+
+El proceso se realizará para cada recurso cargando y publicando únicamente su última versión pero marcándola como `1.0`. Los archivos adjuntos de cada recurso serán cargados directamente a un bucket S3.
+
+### Datos Geográficos
+
+Para ejecutar la carga de datos geográficos (`GN_DATA_DIR/METADATA_DIR`) a la instancia de Dataverse 6.10.1, ejecute el siguiente comando:
+```
+python3 -m src.operaciones.carga.geonetwork_migration
+```
+
+El proceso se realizará para cada recurso cargando y publicando únicamente su última versión pero marcándola como `1.0`. Los archivos adjuntos de cada recurso serán cargados directamente a un bucket S3 y a diferencia de los archivos de Ceiba y BioCultural, estos se transfieren directamente desde las URLs de GeoNetwork hacia el bucket, evitando usar el almacenamiento local de la máquina.
 
 ## Logs
 Podrá encontrar los archivos de logs en la carpeta [logs](/src/logs/).
-## Carga de datos a Dataverse 6.10.1
