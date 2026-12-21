@@ -194,7 +194,6 @@ def migrate_geographic_coverage(entries, states):
                 logger.warning(f"== ERROR STATES == NO SE ENCONTRRÓ UN EQUIVALENTE PARA {source!r}")
                 missing.append(f"value without a row in sheet vocabularies: {source!r}")
                 continue
-                #raise ValueError(f"state value without a row in sheet vocabularies: {source!r}")
             target, value = states[source]
             if target == "state":
                 state_values = [v.strip() for v in (value or "").split(";") if v.strip()] or [None]
@@ -203,7 +202,6 @@ def migrate_geographic_coverage(entries, states):
                     logger.warning(f"== ERROR STATES == NO SE ENCONTRRÓ UN EQUIVALENTE PARA {source!r}")
                     missing.append(f"value without a row in sheet vocabularies: {source!r}")
                     continue
-                    #raise ValueError(f"{target} already has a value ({e[target]}); cannot add {value}")
                 e[target] = value
                 if e.get("country", "Colombia") != "Colombia":
                     state_values = ["Other"]
@@ -288,7 +286,6 @@ def migrate_vocabulary(values, table):
             logger.warning(f"== ERROR VOCABULARIES === NO SE ENCONTRÓ UN EQUIVALENTE PARA: {key[:80]!r}")
             missing.append(f"value without a row in sheet vocabularies: {key[:80]!r}.")
             continue
-            #raise ValueError(f"value without a row in sheet vocabularies: {key[:80]!r}")
         migrated += [v for v in table[key] if v not in migrated]
     return migrated, missing
 
