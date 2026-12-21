@@ -202,9 +202,6 @@ Los resultados se almacenarán en la ruta `GN_DATA_DIR`:
 
 Las tablas que usa el mapeo (correspondencia, variables de GeoNetwork, roles, organizaciones, personas, equivalencias, créditos, registros excluidos) son tablas revisadas a mano que contienen datos de los registros: nombres de personas, títulos, registros privados. Por eso **no se publican en este repositorio**: cada persona que ejecuta el mapeo las copia en [src/mapeo/geonetwork/tablas](/src/mapeo/geonetwork/tablas), donde git las ignora (regla `*.csv`). Su contenido, sus columnas y de dónde obtenerlas se describen en [tablas/README.md](/src/mapeo/geonetwork/tablas/README.md). El script se detiene si falta alguna. Un cambio de regla se hace en ellas o en las funciones de `src/mapeo/geonetwork/`.
 
-## Logs
-Podrá encontrar los archivos de logs en la carpeta [logs](/src/logs/).
-
 ## 3. Carga de datos
 
 Antes de iniciar con la carga de los recursos, asegúrese tener acceso a la instancia target final de DV 6.10.1 (`DV_TARGET_URL`) y contar con un token de administrador (`DV_TARGET_API_TOKEN`). Si desea o necesita levantar una instancia local, siga las indicaciones del repositorio interno.
