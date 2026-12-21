@@ -379,8 +379,7 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
             if 'datasetId' in target_version:
                 original_dataset_id = target_version['datasetId']
 
-            if 'files' in target_version:
-                files_list = target_version['files']
+            files_list = target_version.get('files', [])
 
             target_version = clean_version(target_version)
 
