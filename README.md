@@ -39,64 +39,77 @@ pip install -r requirements.txt
 Se tiene un archivo de variables de ambiente [.env.example](/.env.example):
 ```sh
     # Biocultural
-    BIOCULTURAL_ORIGIN_URL="http://dataverse.localhost" # URL de instancia de BioCultural de donde se descargarán los datos
-    BIOCULTURAL_ORIGIN_API_TOKEN="" # Token de usuario administrador de instancia de BioCultural de origen
-    BIOCULTURAL_DATA_DIR="" # Ruta relativa donde se almacenarán los datos de biocultural
+    BIOCULTURAL_ORIGIN_URL="http://dataverse.localhost" # URL de la instancia de BioCultural de origen (de donde se descargarán los datos - sin slash al final)
+    BIOCULTURAL_ORIGIN_API_TOKEN="" # Token de usuario administrador de la instancia de BioCultural de origen
+    BIOCULTURAL_DATA_DIR="data/biocultural" # Ruta relativa donde se almacenarán los datos ingestados de Biocultural
+    BIOCULTURAL_VOCABULARIES_PATH="/ruta/a/MigracionBiocultural.xlsx" # Ruta absoluta al libro de equivalencias de vocabularios de BioCultural (necesario para el mapeo)
 
     # Ceiba
-    CEIBA_ORIGIN_PATH="/ruta/a/carpeta/resources" # Ruta absoluta a la carpeta con los recursos
-    CEIBA_DATA_DIR="data/ceiba" # Ruta relativa donde se almacenarán los datos de Ceiba
+    CEIBA_ORIGIN_PATH="/ruta/a/carpeta/resources" # Ruta absoluta a la carpeta con los recursos (datadir/resources)
+    CEIBA_DATA_DIR="data/ceiba" # Ruta relativa donde se almacenarán los datos ingestados de Ceiba
     
     # Geonetwork
     GN_URL=https://geonetwork.humboldt.org.co/geonetwork/srv
     GN_USER= # Nombre de usuario administrador
     GN_PASSWORD= # Contraseña de usuario administrador
-    GN_DATA_DIR="" # Ruta relativa donde se almacenarán los datos de Geonetwork
+    GN_DATA_DIR="" # Ruta relativa donde se almacenarán los datos ingestados de Geonetwork
 
-    INVENTORY_PATH="/ruta/inventario/i2d" # Ruta absoluta al inventario I2D
-    METADATA_DIR="raw" # Nombre de la carpeta donde se almacenarán los metadatos
-    FILES_DIR="files"  # Nombre de la carpeta donde se almacenarán los archivos
-    VOCABULARIES_PATH="/ruta/a/vocabularies.xlsx" # Ruta absoluta al libro de equivalencias de vocabularios de Biocultural (hoja `vocabularies`)
-    TSV_FILES_PATH="/ruta/a/metadata_dataverse" # Ruta a la carpeta con las definiciones de los bloques de metadatos (<bloque>.tsv)
+    # General
+    METADATA_DIR="raw" # Nombre de la carpeta padre donde se almacenarán los metadatos ingestados de los catálogos
+    FILES_DIR="files"  # Nombre de la carpeta padre donde se almacenarán los archivos ingestados de los catálogos
 
-    # Dataverse 6.10.1 Instance
-    DV_TARGET_URL = "http://dataverse.localhost" # URL de la instancia final de Dataverse
+    INVENTORY_PATH="/ruta/inventario/i2d" # Ruta absoluta al inventario I2D (INVENTARIO_RECURSOS_I2D.xlsx)
+    TSV_FILES_PATH="/ruta/a/metadata_dataverse" # Ruta a la carpeta que contiene a los TSV de los bloques de metadatos institucionales.
+
+    # Target - Dataverse 6.10.1 Instance
+    DV_TARGET_URL= "http://dataverse.localhost" # URL de la instancia final de Dataverse
     DV_TARGET_API_TOKEN="" # Token de usuario administrador de instancia final de Dataverse
+    PREFIX_DOI="doi:10.21068" # Prefijo institucional
+    DV_SOCIOECOLOGICO_ALIAS="biocultural" # Alias del dataverso de datos socioecológicos
+    DV_BIOLOGICO_ALIAS="biologico" # Alias del dataverso de datos biológicos
+    DV_GEOGRAFICO_ALIAS="geog" # Alias del dataverso de datos geográficos
 ```
+
+> Nota: Los archivos `INVENTARIO_RECURSOS_I2D.xlsx` Y `MigracionBiocultural.xlsx` contienen datos sensibles por lo que **no son publicados en este repositorio** y deberá solicitarlos directamente. Los archivos tsv institucionales actualizados (`TSV_FILES_PATH`) pueden ser encontrados en [este repositorio.](https://github.com/PEM-Humboldt/integracion-metadatos/tree/master/dataverse_implementation/metadatablocks)
 
 Genere su archivo `.env` copiando el `env.example`:
 ```sh
 cp .env.example .env
 ```
 
-## Ingesta de datos
+## 1. Ingesta de datos
+
+Para los tres catálogos, se realiza un proceso de ingesta y formateo de los metadatos, lo que implica transformarlos de sus formatos originales a diccionarios de python.
 
 ### Biocultural
-Para obtener todos los metadatos y archivos de los datasets de BioCultural ejecute el script [biocultural_ingest.py](/src/ingest/biocultural_ingest.py):
+Para ingestar los metadatos y archivos de todos los recursos de BioCultural, ejecute el script [biocultural_ingest.py](/src/ingest/biocultural_ingest.py):
 ```sh
 python3 -m src.ingest.biocultural_ingest
 ```
 
-Los metadatos se almacenarán en la ruta establecida en el atributo `BIOCULTURAL_DATA_DIR/METADATA_DIR` del [.env](.env.example). Si se mantiene la ruta por defecto, se recomienda crear la carpeta `data` al mismo nivel del directorio `src`.
+Los metadatos se almacenarán en la ruta establecida en el atributo `BIOCULTURAL_DATA_DIR/METADATA_DIR` del [.env](.env.example).
+Los archivos se almacenarán en la ruta establecida en el atributo `BIOCULTURAL_DATA_DIR/FILES_DIR` del [.env](.env.example).
 
 La estructura final se verá así:
-- Carpeta `collections`: Almacena un json de cada uno de los dataversos existentes con información sobre sus datasets y dataversos hijos.
-- Carpeta `files`: Almacena los archivos de cada versión de cada dataset en subcarpetas nombradas como [IDENTIFICADOR_DOI]-[VERSIÓN]
-- Carpeta `metadatablocks`: Almacena un json por cada bloque de metadatos existente en la instancia.
-- Carpeta `raw`: Almacena los metadatos de cada versión de cada dataset en jsons nombrados como [IDENTIFICADOR_DOI]-[VERSIÓN].json
+- Carpeta `collections`: Almacena un json para cada uno de los dataversos existentes, con información de sus datasets y dataversos hijos.
+- Carpeta `files`: Almacena los archivos de cada versión de cada dataset en subcarpetas nombradas como `[IDENTIFICADOR_DOI] / [IDENTIFICADOR_DOI]-[VERSIÓN]`
+- Carpeta `metadatablocks`: Almacena un json por cada bloque de metadatos existente en la instancia de origen.
+- Carpeta `raw`: Almacena los metadatos de cada versión de cada dataset en jsons nombrados como `[IDENTIFICADOR_DOI]-[VERSIÓN].json`
 - Archivo `inventory.csv`: Genera un inventario de todos los datasets presentes en la instancia.
 - Archivo `version.json`: Almacena un resumen de la versión de la instancia de BioCultural.
 
 ### Ceiba
-Para obtener todos los metadatos y archivos de los datasets de Ceiba ejecute el script [ceiba_ingest.py](/src/ingest/ceiba_ingest.py):
+Para ingestar todos los metadatos y archivos de todos los recursos de Ceiba ejecute el script [ceiba_ingest.py](/src/ingest/ceiba_ingest.py):
 ```sh
 python3 -m src.ingest.ceiba_ingest
 ```
-Los metadatos se almacenarán en la ruta establecida en el atributo `CEIBA_DATA_DIR/METADATA_DIR` del [.env](.env.example). Si se mantiene la ruta por defecto, se recomienda crear la carpeta `data` al mismo nivel del directorio `src`.
 
-Se creará una carpeta para cada recurso, donde dentro se almacenará:
+Los metadatos se almacenarán en la ruta establecida en el atributo `CEIBA_DATA_DIR/METADATA_DIR` del [.env](.env.example).
+Los archivos se almacenarán en la ruta establecida en el atributo `CEIBA_DATA_DIR/FILES_DIR` del [.env](.env.example).
+
+En la ruta donde se almacenen los metadatos (`CEIBA_DATA_DIR/METADATA_DIR`) se creará una carpeta para cada recurso. Dentro de cada directorio, se almacenará:
 - `files.json` para la ruta absoluta de los archivos del recurso.
-- `resource_metadata.json` que contiene la data del `eml.xml` de la última versión disponible, unido con la data almacenada en `resources.xml`.
+- `resource_metadata.json` que contiene la data del `eml.xml` de la última versión disponible, unido con la data registrada en `resources.xml`.
 
 ### GeoNetwork
 Para obtener todos los metadatos y las referencias de los archivos adjuntos a cada uno de los recursos de GeoNetwork, ejecute el script [geonetwork_ingest.py](/src/ingest/geonetwork_ingest.py):
@@ -104,30 +117,68 @@ Para obtener todos los metadatos y las referencias de los archivos adjuntos a ca
 python3 -m src.ingest.geonetwork_ingest
 ```
 
-> Nota: Tenga presente que GeoNetwork maneja más de 6000 recursos. La ejecución completa del script puede tomar varios minutos. Si desea hacer una prueba controlada, puede descomentar la línea 191 del script `geonetwork_ingest.py`
+> Nota: Tenga presente que GeoNetwork maneja más de 6000 recursos. La ejecución completa del script puede tomar varios minutos. Si desea hacer una prueba controlada, puede descomentar la línea 207 del script `geonetwork_ingest.py`
 
-Los datos se almacenarán en la ruta `GN_DATA_DIR` del [.env](.env.example). Si se mantiene la ruta por defecto, se recomienda crear la carpeta `data` al mismo nivel del directorio `src`.
+Los metadatos se almacenarán en la ruta establecida en el atributo `GN_DATA_DIR` del [.env](.env.example).
 
-La estructura final se verá así:
-- Carpeta `attachements`: Almacena un JSON por cada recurso, usando su ID como nombre de archivo. Dentro se referencian los archivos adjuntos, con su url, tamaño y tipo de adjunto.
-- Carpeta `inventory`: Contiene un inventario de metadatos generales (`inventory.csv`) y un resumen de todos los recursos separándolos en varios archivos, cada uno conteniendo lotes de 100.
-- Carpeta `sharing`: Almacena un JSON por cada recurso, usando su ID como nombre de archivo. Dentro se referencian los privilegios de cada recurso.
-- Carpeta `xml`: Almacena un JSON por cada recurso, usando su ID como nombre de archivo. Dentro se almacenan los metadatos completos de cada recurso.
+La estructura final tras la ingesta se verá así:
+- Carpeta `attachements`: Almacena un JSON para cada recurso en donde se referencian los archivos adjuntos a cada recurso con su url, tamaño y tipo de adjunto. Usa el ID del recurso como nombre de archivo (`[ID].json`) 
+- Carpeta `inventory`: Contiene un inventario de metadatos generales para cada uno de los recursos ingestados (`inventory.csv`). Adicionalmente, escribe múltiples JSONs con el resumen de los archivos, generando un nuevo JSON cada 100 registros.
+- Carpeta `sharing`: Almacena un JSON por cada recurso, usando su ID como nombre de archivo (`[ID].json`). Dentro se referencian los privilegios de cada recurso.
+- Carpeta `xml`: Almacena un JSON por cada recurso, usando su ID como nombre de archivo (`[ID].json`). Dentro se almacenan los metadatos completos de cada recurso.
 - `groups.json`: Grupos de GeoNetwork
 - `site.json`: Información de la instancia de GeoNetwork
 
-## Mapeo de datos
+## 2. Mapeo de datos
+
+Para ejecutar el mapeo de los datos es necesario agregar la siguiente variable de ambiente (en caso de no tenerla):
+```
+TSV_FILES_PATH= # Ruta absoluta a los archivos TSV de los bloques de metadatos institucionales. Puede encontrarlos en 
+```
+
+El proceso de mapeo transforma los metadatos originales ingestados a registros de versión de Dataverse 6.10.1.
 
 ### BioCultural
 
-Para ejecutar el mapeo de los datos es necesario definir las siguientes variables adicionales:
+Para ejecutar el mapeo de los recursos de BioCultural, agregue la siguiente variable de ambiente:
 ```
-TSV_FILES_PATH= # Ruta absoluta a los archivos TSV con los bloques de metadatos finales
-VOCABULARIES_PATH= # Ruta absoluta con el archivo excel de migración, donde esté la hoja "vocabularies" con el mapeo de vocabularios
+VOCABULARIES_PATH= # Ruta absoluta al archivo excel de migración, donde esté la hoja "vocabularies" con el mapeo de vocabularios (`MigracionBiocultural.xlsx`)
+```
+> Nota: El excel `MigracionBiocultural.xlsx` contiene datos de nombres de personas y convenios. Por eso **no se publica en este repositorio** y debe ser solicitado.
+
+Una vez haya finalizado de ejecutar la ingesta, ejecute el script de mapeo con:
+```sh
+python3 -m src.mapeo.biocultural_mapping
 ```
 
-Corra el script con:
-`python3 -m src.mapeo.init`
+El script lee la ingesta de `BIOCULTURAL_DATA_DIR/METADATA_DIR` y el inventario de la I2D (`INVENTORY_PATH`, hoja `socioecologico`, hoja `proyectos_macro`, hoja `vocabularies`), así como los archivos `.tsv` almacenados en `TSV_PATH` para cruzar y generar el mapeo de los datos. 
+
+Los datos finales se podrán encontrar en la ruta `BIOCULTURAL_DATA_DIR/final_mapped`. Se generará un directorio para cada recurso nombrado como `[DOI]` y dentro, un json para cada versión de nombre `[DOI]-<version>.json`. Adicionalmente, se genera un archivo `curation.csv` con los valores que el mapeo deja fuera o completa con un valor de respaldo, uno por fila (`campo`, `error`), para la fase de curación después de la carga. 
+
+Los archivos no sufren ninguna modificación.
+
+### Ceiba
+
+Para convertir la ingesta de Ceiba en registros de Dataverse ejecute el script [ceiba_metadata_mapping.py](/src/mapeo/ceiba_metadata_mapping.py) después de la ingesta:
+```sh
+python3 -m src.mapeo.ceiba_metadata_mapping
+```
+
+El script lee la ingesta (`CEIBA_DATA_DIR`: `resource_metadata.json` de cada recurso e `inventory.csv`) y el inventario de la I2D (`INVENTORY_PATH`, hoja `Proyectos Macro`), aplica la tabla de correspondencia de Ceiba y comprueba cada registro frente a las definiciones de los bloques de metadatos (`TSV_FILES_PATH`, leídas por `load_dv_schemas()`). Solo se migra la última versión publicada de cada recurso como versión 1.0; los recursos nunca publicados no se migran. Las funciones están en [src/mapeo/ceiba/](/src/mapeo/ceiba): lectura de la ingesta (`ceiba_source.py`), personas y organizaciones (`ceiba_people.py`), campos de los cinco bloques (`ceiba_fields.py`) y archivos de datos (`ceiba_files.py`). La comprobación frente a los bloques y la construcción de los registros de versión usan los módulos de GeoNetwork (`src/mapeo/geonetwork/dataverse_check.py`, `dataverse_payload.py`).
+
+Con la opción `--with-files`, el script copia también los archivos de datos del Darwin Core Archive de la última versión, como archivos de texto `.tsv` o `.csv`, en `CEIBA_DATA_DIR/FILES_DIR/<recurso>-1.0/`:
+```sh
+python3 -m src.mapeo.ceiba_metadata_mapping --with-files
+```
+
+Los resultados se almacenarán en la ruta `CEIBA_DATA_DIR`:
+- Carpeta `final_mapped` (`METADATA_DIR`): un JSON por recurso migrado, nombrado como `[recurso]-1.0.json`, con la forma `{"metadataLanguage", "datasetVersion", "inventory_data"}`; con `--with-files`, `datasetVersion.files` describe los archivos de datos.
+- `load_plan.csv`: una fila por registro: versión del IPT migrada, archivo de versión, si se publica después de la carga (`release` = `no` para los recursos privados del IPT, que se cargan como borradores), tipo de acceso y licencia; con `--with-files`, número de archivos, archivos restringidos y carpeta de los archivos.
+- `version_dates.csv`: las fechas originales de la versión 1.0 de cada conjunto de datos (creación, primera publicación y última edición en Ceiba), para restituirlas después de la carga; columnas informativas para comparar (versión migrada, `pubDate`, año de la cita) y una fecha sugerida cuando el historial del IPT no tiene la primera versión. Las filas de los borradores (`draft` = `True`) no se aplican.
+- `curation.csv`: los valores que el mapeo deja fuera o completa con un valor de respaldo, uno por fila (`resource`, `kind`, `field`, `value`, `note`), para la fase de curación después de la carga.
+- `mapping_problems.json`: los registros que no pasan la comprobación frente a los bloques; no reciben registro de versión.
+
+Las tablas que usa el mapeo (roles de personas, equivalencias de vocabularios, razones de restricción, autores de las citas) son tablas revisadas a mano que contienen datos de los recursos: nombres de personas y de convenios. Por eso **no se publican en este repositorio**: cada persona que ejecuta el mapeo las copia en [src/mapeo/ceiba/tablas](/src/mapeo/ceiba/tablas), donde git las ignora (regla `*.csv`). Su contenido, sus columnas y de dónde obtenerlas se describen en [tablas/README.md](/src/mapeo/ceiba/tablas/README.md). El script se detiene si falta alguna. Los autores se leen de `citation_authors.csv`: si se añaden recursos a Ceiba antes de la migración final, hay que añadir sus filas a esa tabla.
 
 ### GeoNetwork
 Para convertir la cosecha de GeoNetwork en registros de versión de Dataverse ejecute el script [geonetwork_mapping.py](/src/mapeo/geonetwork_mapping.py) después de la ingesta:
@@ -151,32 +202,6 @@ Los resultados se almacenarán en la ruta `GN_DATA_DIR`:
 
 Las tablas que usa el mapeo (correspondencia, variables de GeoNetwork, roles, organizaciones, personas, equivalencias, créditos, registros excluidos) son tablas revisadas a mano que contienen datos de los registros: nombres de personas, títulos, registros privados. Por eso **no se publican en este repositorio**: cada persona que ejecuta el mapeo las copia en [src/mapeo/geonetwork/tablas](/src/mapeo/geonetwork/tablas), donde git las ignora (regla `*.csv`). Su contenido, sus columnas y de dónde obtenerlas se describen en [tablas/README.md](/src/mapeo/geonetwork/tablas/README.md). El script se detiene si falta alguna. Un cambio de regla se hace en ellas o en las funciones de `src/mapeo/geonetwork/`.
 
-### Ceiba
-Para convertir la ingesta de Ceiba en registros de versión de Dataverse ejecute el script [ceiba_metadata_mapping.py](/src/mapeo/ceiba_metadata_mapping.py) después de la ingesta:
-```sh
-python3 -m src.mapeo.ceiba_metadata_mapping
-```
-
-El script lee la ingesta (`CEIBA_DATA_DIR`: `resource_metadata.json` de cada recurso e `inventory.csv`) y el inventario de la I2D (`INVENTORY_PATH`, hoja `Proyectos Macro`), aplica la tabla de correspondencia de Ceiba y comprueba cada registro frente a las definiciones de los bloques de metadatos (`TSV_FILES_PATH`, leídas por `load_dv_schemas()`). Solo se migra la última versión publicada de cada recurso, como versión 1.0; los recursos nunca publicados no se migran. Las funciones están en [src/mapeo/ceiba/](/src/mapeo/ceiba): lectura de la ingesta (`ceiba_source.py`), personas y organizaciones (`ceiba_people.py`), campos de los cinco bloques (`ceiba_fields.py`) y archivos de datos (`ceiba_files.py`). La comprobación frente a los bloques y la construcción de los registros de versión usan los módulos de GeoNetwork (`src/mapeo/geonetwork/dataverse_check.py`, `dataverse_payload.py`).
-
-Con la opción `--with-files`, el script copia también los archivos de datos del Darwin Core Archive de la última versión, como archivos de texto `.tsv` o `.csv` (los que Dataverse ingiere como tabulares), en `CEIBA_DATA_DIR/FILES_DIR/<recurso>-1.0/`:
-```sh
-python3 -m src.mapeo.ceiba_metadata_mapping --with-files
-```
-
-Los resultados se almacenarán en la ruta `CEIBA_DATA_DIR`:
-- Carpeta `raw` (`METADATA_DIR`): un JSON por recurso migrado, nombrado como [recurso]-1.0.json, con la forma `{"metadataLanguage", "datasetVersion", "inventory_data"}`; con `--with-files`, `datasetVersion.files` describe los archivos de datos.
-- `load_plan.csv`: una fila por registro: versión del IPT migrada, archivo de versión, si se publica después de la carga (`release` = `no` para los recursos privados del IPT, que se cargan como borradores), tipo de acceso y licencia; con `--with-files`, número de archivos, archivos restringidos y carpeta de los archivos.
-- `version_dates.csv`: las fechas originales de la versión 1.0 de cada conjunto de datos (creación, primera publicación y última edición en Ceiba), para restituirlas después de la carga; columnas informativas para comparar (versión migrada, `pubDate`, año de la cita) y una fecha sugerida cuando el historial del IPT no tiene la primera versión. Las filas de los borradores (`draft` = `True`) no se aplican.
-- `curation.csv`: los valores que el mapeo deja fuera o completa con un valor de respaldo, uno por fila (`resource`, `kind`, `field`, `value`, `note`), para la fase de curación después de la carga.
-- `mapping_problems.json`: los registros que no pasan la comprobación frente a los bloques; no reciben registro de versión.
-
-Las tablas que usa el mapeo (roles de personas, equivalencias de vocabularios, razones de restricción, autores de las citas) son tablas revisadas a mano que contienen datos de los recursos: nombres de personas y de convenios. Por eso **no se publican en este repositorio**: cada persona que ejecuta el mapeo las copia en [src/mapeo/ceiba/tablas](/src/mapeo/ceiba/tablas), donde git las ignora (regla `*.csv`). Su contenido, sus columnas y de dónde obtenerlas se describen en [tablas/README.md](/src/mapeo/ceiba/tablas/README.md). El script se detiene si falta alguna. Los autores se leen de `citation_authors.csv`: si se añaden recursos a Ceiba antes de la migración final, hay que añadir sus filas a esa tabla.
-
-## Logs
-Podrá encontrar los archivos de logs en la carpeta [logs](/src/logs/).
-## Carga de datos a Dataverse 6.10.1
-
 ### BioCultural
 Para ejecutar la carga de datos a la instancia de Dataverse 6.10.1, corra el siguiente comando:
 ```
@@ -186,7 +211,7 @@ python3 -m src.operaciones.carga.biocultural_migration
 ## Logs
 Podrá encontrar los archivos de logs en la carpeta [logs](/src/logs/).
 
-## Mapeo de datos
+## 3. Carga de datos
 
 ### BioCultural
 
@@ -198,3 +223,8 @@ VOCABULARIES_PATH= # Ruta absoluta con el archivo excel de migración, donde est
 
 Corra el script con:
 `python3 -m src.mapeo.init
+
+
+## Logs
+Podrá encontrar los archivos de logs en la carpeta [logs](/src/logs/).
+## Carga de datos a Dataverse 6.10.1
