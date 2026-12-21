@@ -232,8 +232,6 @@ def add_files(files_list, version, DOI, DOI_NEW, dir_path, total_files, alias, d
                 'contentType': typeFile
             }
 
-            print("TRES")
-
             if 'categories' in file:
                 df_dict['categories'] = file['categories']
             if 'persistentId' in file["dataFile"]:
@@ -355,14 +353,12 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
                     v = 1
                     vm = 0
 
-            print("Checkpoint 2 ====>>>>>>>", v, vm)
-
             # If is biological data, then it captures original eml short name
             if alias == config.dv_biologico_alias:
                 eml_field = target_version['metadataBlocks']['biologicalMetadata']['fields']
                 original_dataset_id = next(
                     (f["value"] for f in eml_field if f.get("typeName") == "emlShortName"),
-                    None  # Valor por defecto si no existe en ese dataset
+                    None  # Default value
                 )
 
             print(f"Running {v}-{vm} version")

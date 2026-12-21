@@ -1,7 +1,7 @@
 from datetime import datetime
 import json
 from pathlib import Path
-from src.operaciones.carga.resources_upload import take_version, create_version
+from src.operaciones.carga.resources_upload import create_version
 from src.config import Config
 from src.utilitarios.logger import logger
 from src.utilitarios.files import write_csv, write_json
@@ -33,7 +33,6 @@ def main():
     for file in mapped_datasets.iterdir():
         file_name = file.name
         try:
-            print("FILEEEEEEEEEEEEEEE ", file, "===", file_name)
             now = datetime.now()
             logger.info("Dataset {} started {} ".format(file, now))
             total_files = json.loads('{}')
