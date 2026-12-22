@@ -1,8 +1,8 @@
-import psycopg2
-from pathlib import Path
-from psycopg2 import OperationalError
 import json
 import sys
+from pathlib import Path
+import psycopg2
+from psycopg2 import OperationalError, Error as PostgresError
 from src.config import Config
 from src.utilitarios.logger import logger
 
@@ -10,8 +10,8 @@ from src.utilitarios.logger import logger
 
 config = Config()
 
+
 def create_connection(db_name, db_user, db_password, db_host, db_port):
-    connection = None
     try:
         connection = psycopg2.connect(
             database=db_name,
@@ -21,152 +21,142 @@ def create_connection(db_name, db_user, db_password, db_host, db_port):
             port=db_port,
         )
         logger.info("Connection to PostgreSQL DB successful")
+        return connection
     except OperationalError as e:
-        logger.error(f"The ERROR '{e}' occurred")
-    return connection
+        logger.error(f"Connection ERROR: '{e}'")
+        return None
 
-def execute_query(connection, query):
-    connection.autocommit = True
-    cursor = connection.cursor()
+
+def execute_query(connection, query, params=None):
+    if not query:
+        return
     try:
-        cursor.execute(query)
-        logger.info("Query executed successfully")
+        with connection.cursor() as cursor:
+            cursor.execute(query, params)
         connection.commit()
-    except OperationalError as e:
-        logger.error(f"The ERROR '{e}' occurred")
+        logger.info("Query executed successfully")
+    except PostgresError as e:
         connection.rollback()
+        logger.error(f"Query ERROR: '{e}'")
+        raise
 
-
-def execute_read_query(connection, query):
-    cursor = connection.cursor()
-    result = None
-    try:
-        cursor.execute(query)
-        result = cursor.fetchall()
-        return result
-    except OperationalError as e:
-        logger.error(f"The ERROR '{e}' occurred")
 
 def take_version(elem):
-    if 'versionNumber' not in elem:
-        return sys.maxsize
+    if 'versionNumber' not in elem or elem['versionNumber'] == ':draft':
+        return (sys.maxsize, sys.maxsize)
+    v = int(elem['versionNumber'])
+    mv = int(elem.get('versionMinorNumber', 0))
+    return (v, mv)
 
-    v = elem['versionNumber']
-    if v == ':draft':
-        return sys.maxsize
-    else:
-        mv = elem['versionMinorNumber']
-        if mv == 0:
-            return v
-        else:
-            return v + mv / (len(str(mv)) * 10)
+
+def build_update_query(version, new_id):
+    version_state = version.get('versionState')
+    if version_state not in ('DRAFT', 'RELEASED'):
+        return None, None
+
+    fields = []
+    params = []
+
+    if 'lastUpdateTime' in version:
+        fields.append("lastupdatetime = %s::timestamp AT TIME ZONE 'UTC'")
+        params.append(version['lastUpdateTime'])
+
+    if 'createTime' in version:
+        fields.append("createtime = %s::timestamp AT TIME ZONE 'UTC'")
+        params.append(version['createTime'])
+
+    if version_state == 'RELEASED' and 'releaseTime' in version:
+        fields.append("releasetime = %s::timestamp AT TIME ZONE 'UTC'")
+        params.append(version['releaseTime'])
+
+    if 'archiveTime' in version:
+        fields.append("archivetime = %s::timestamp AT TIME ZONE 'UTC'")
+        params.append(version['archiveTime'])
+
+    if 'archiveNote' in version:
+        fields.append("archivenote = %s")
+        params.append(version['archiveNote'])
+
+    if not fields:
+        return None, None
+
+    set_clause = ", ".join(fields)
+
+    if version_state == 'DRAFT':
+        query = f"UPDATE datasetversion SET {set_clause} WHERE dataset_id = %s AND versionstate = 'DRAFT'"
+        params.append(new_id)
+    else:  # RELEASED
+        query = (
+            f"UPDATE datasetversion SET {set_clause} "
+            f"WHERE dataset_id = %s AND versionnumber = %s AND minorversionnumber = %s"
+        )
+        params.extend([new_id, version['versionNumber'], version['versionMinorNumber']])
+
+    return query, params
+
 
 def main():
-
     file_path = Path(config.dv_data_dir) / "correspondence_old_new.json"
-
-    with open(file_path) as f:
+    with open(file_path, encoding="utf-8") as f:
         datasets = json.load(f)
-    try:
-        connection = create_connection(config.db_name, config.db_user, config.db_password, config.db_host, config.db_port)
-        for old_id in datasets:
-            new_id = datasets[old_id]
-            try:
-                resp_old = config.api_origin.get_dataset_versions(old_id,True, False)
-            except Exception as e:
-                logger.error("ERROR {}".format(e))
-                continue
 
-            if resp_old.status_code != 200:
-                logger.error("ERROR - ", resp_old.json())
-                continue
-            versions = resp_old.json()['data']
-            versions.sort(key=take_version)
+    connection = create_connection(
+        config.db_name, config.db_user, config.db_password, config.db_host, config.db_port
+    )
+    if not connection:
+        logger.error("Aborting: could not establish DB connection.")
+        return
+
+    try:
+        for old_id, new_id in datasets.items():
             try:
-                resp_new = config.api_target.get_dataset_versions(new_id,True, False)
+                resp_old = config.api_origin.get_dataset_versions(old_id, True, False)
+                if resp_old.status_code != 200:
+                    logger.error(f"Origin API ERROR ({old_id}): {resp_old.text}")
+                    continue
+
+                resp_new = config.api_target.get_dataset_versions(new_id, True, False)
                 if resp_new.status_code != 200:
-                    logger.error("ERROR - ",resp_new.json())
+                    logger.error(f"Target API ERROR ({new_id}): {resp_new.text}")
                     continue
             except Exception as e:
-                logger.error("ERROR {}".format(e))
+                logger.error(f"API request ERROR for {old_id} -> {new_id}: {e}")
                 continue
 
-            versions_new = resp_new.json()['data']
-            versions_new.sort(key=take_version)
-            number_of_versions = len(versions)
-            logger.info(number_of_versions)
-            n = 0
-            if len(versions_new) == len(versions) or len(versions_new) != len(versions):
-                for version in versions:
-                    n = n + 1
-                    last_update_time = ""
-                    release_time = ""
-                    versionState = ""
-                    archiveNote = ""
-                    archiveTime = ""
-                    createTime = ""
-                    query = ""
-                    if "lastUpdateTime" in version:
-                        last_update_time = version['lastUpdateTime']
-                        logger.info(last_update_time)
-                    if "releaseTime" in version:
-                        release_time = version["releaseTime"]
-                    if "versionState" in version:
-                        versionState = version['versionState']
-                    if "createTime" in version:
-                        createTime = version['createTime']
-                    if "archiveNote" in version:
-                        archiveNote = version['archiveNote']
-                    if "archiveTime" in version:
-                        archiveTime = version['archiveTime']
-                    try:
-                        if versionState == "DRAFT":
-                            if 'archiveTime' in version and 'archiveNote' in version:
-                                query = "update datasetversion set lastupdatetime='{}'::timestamp AT time zone 'UTC', createtime ='{}'::timestamp AT time zone 'UTC', archivetime='{}'::timestamp AT time zone 'UTC', archivenote='{}' where dataset_id={} and versionState='DRAFT'".format(
-                                    last_update_time, createTime, archiveTime, archiveNote, new_id)
-                            else:
-                                if 'archiveTime' in version:
-                                    query = "update datasetversion set lastupdatetime='{}', createtime ='{}'::timestamp AT time zone 'UTC', archivetime='{}'::timestamp AT time zone 'UTC' where dataset_id={} and versionState='DRAFT'".format(
-                                        last_update_time, createTime, archiveTime, new_id)
-                                else:
-                                    if 'archiveNote' in version:
-                                        query = "update datasetversion set lastupdatetime='{}'::timestamp AT time zone 'UTC', createtime ='{}'::timestamp AT time zone 'UTC', archivenote='{}' where dataset_id={} and versionState='DRAFT'".format(
-                                            last_update_time, createTime, archiveNote, new_id)
-                                    else:
-                                        query = "update datasetversion set lastupdatetime='{}'::timestamp AT time zone 'UTC', createtime ='{}'::timestamp AT time zone 'UTC' where dataset_id={} and versionState='DRAFT'".format(
-                                            last_update_time, createTime, new_id)
-                        if versionState == 'RELEASED':
-                            version_number = version['versionNumber']
-                            version_minor_number = version['versionMinorNumber']
-                            if 'archiveTime' in version and 'archiveNote' in version:
-                                query = "update datasetversion set lastupdatetime='{}'::timestamp AT time zone 'UTC', releasetime='{}'::timestamp AT time zone 'UTC', createtime='{}'::timestamp AT time zone 'UTC', archivetime='{}'::timestamp AT time zone 'UTC', archivenote='{}' where dataset_id={} and versionnumber={} and minorversionnumber={}".format(
-                                    last_update_time, release_time, createTime, archiveTime, archiveNote, new_id,
-                                    version_number, version_minor_number)
-                            else:
-                                if 'archiveTime' in version:
-                                    query = "update datasetversion set lastupdatetime='{}'::timestamp AT time zone 'UTC', releasetime='{}'::timestamp AT time zone 'UTC', createtime='{}'::timestamp AT time zone 'UTC', archivetime='{}'::timestamp AT time zone 'UTC' where dataset_id={} and versionnumber={} and minorversionnumber={}".format(
-                                        last_update_time, release_time, createTime, archiveTime, new_id,
-                                        version_number, version_minor_number)
-                                else:
-                                    if 'archiveNote' in version:
-                                        query = "update datasetversion set lastupdatetime='{}'::timestamp AT time zone 'UTC', releasetime='{}'::timestamp AT time zone 'UTC', createtime='{}'::timestamp AT time zone 'UTC', archivenote='{}' where dataset_id={} and versionnumber={} and minorversionnumber={}".format(
-                                            last_update_time, release_time, createTime, archiveNote, new_id,
-                                            version_number, version_minor_number)
-                                    else:
-                                        query = "update datasetversion set lastupdatetime='{}'::timestamp AT time zone 'UTC', releasetime='{}'::timestamp AT time zone 'UTC', createtime='{}'::timestamp AT time zone 'UTC' where dataset_id={} and versionnumber={} and minorversionnumber={}".format(
-                                            last_update_time, release_time, createTime, new_id,
-                                            version_number, version_minor_number)
-                        logger.info(query)
-                        execute_query(connection, query)
-                    except Exception as e:
-                        logger.error(e)
-                        connection.close()
-                        connection = create_connection(config.db_name, config.db_user, config.db_password,
-                                                       config.db_host, config.db_port)
+            versions = resp_old.json().get('data', [])
+            versions_new = resp_new.json().get('data', [])
 
-        connection.close()
-    except Exception as e:
-        logger.error(e)
+            versions.sort(key=take_version)
+            versions_new.sort(key=take_version)
+
+            logger.info(f"Dataset {old_id} -> {new_id}: {len(versions)} old vs {len(versions_new)} new versions")
+
+            if len(versions_new) != len(versions):
+                logger.warning(
+                    f"Skipping {old_id} -> {new_id}: version count mismatch "
+                    f"(origin={len(versions)}, target={len(versions_new)})"
+                )
+                continue
+
+            for version in versions:
+                query, params = build_update_query(version, new_id)
+                if not query:
+                    continue
+
+                try:
+                    logger.info(f"Executing: {query} | params={params}")
+                    execute_query(connection, query, params)
+                except Exception as e:
+                    logger.error(f"Failed updating version for {new_id}: {e}")
+                    if connection.closed:
+                        connection = create_connection(
+                            config.db_name, config.db_user, config.db_password,
+                            config.db_host, config.db_port
+                        )
+    finally:
+        if connection and not connection.closed:
+            connection.close()
+
 
 if __name__ == "__main__":
     main()
