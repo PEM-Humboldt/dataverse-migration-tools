@@ -215,6 +215,26 @@ python3 -m src.operaciones.carga.biocultural_migration
 
 El proceso se realizará para cada dataset y para cada versión, cargando los archivos adjuntos para cada una directamente a un bucket S3. Tenga presente que, al tener que realizar múltiples publicaciones por dataset, el proceso total de carga puede tardar aproximadamente 4 horas (para 90 recursos).
 
+#### Actualización de fechas
+
+Luego de que la carga de archivos se haya realizado, algunas fechas asociadas a los datasets tendrán como valor la misma fecha en la que se hizo la migración.
+
+**Ajustar fechas de versiones**
+
+```sh
+# Actualizar fechas de versiones de los datasets
+python3 -m src.operaciones.carga.biocultural_update_dates
+```
+
+**Ajustar fechas de archivos**
+
+```sh
+# Guardar datos de archivos en dataverse de producción
+psql -h humbolt-biocult-public-prd.c4v0u4ikuu69.us-east-1.rds.amazonaws.com -p 5432 -U dvnapp -d dvndb -qAtX -c "SELECT json_agg(t) FROM (SELECT id, createdate, modificationtime, publicationdate FROM dvobject WHERE dtype='DataFile') t;" -o data/biocultural/datafile_dates.json
+# Actualizar fechas de los archivos adjuntos
+python3 -m src.operaciones.carga.biocultural_update_file_dates
+```
+
 ### Datos Biológicos
 
 Para ejecutar la carga de datos biológicos (`CEIBA_DATA_DIR/final_mapped`) a la instancia de Dataverse 6.10.1, ejecute el siguiente comando:
