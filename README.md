@@ -229,15 +229,10 @@ python3 -m src.operaciones.carga.biocultural_update_dates
 **Ajustar fechas de archivos**
 
 ```sh
-# Guardar datos de archivos en dataverse
-docker exec -it postgres psql -U dvnapp -d dvndb -qAtX -c "SELECT json_agg(t) FROM (SELECT id, createdate, modificationtime, publicationdate FROM dvobject WHERE dtype='DataFile') t;" -o /tmp/datafile_dates.json
-docker cp postgres:/tmp/datafile_dates.json data/biocultural/
-docker exec -it postgres rm /tmp/datafile_dates.json
+# Guardar datos de archivos en dataverse de producción
+psql -h humbolt-biocult-public-prd.c4v0u4ikuu69.us-east-1.rds.amazonaws.com -p 5432 -U dvnapp -d dvndb -qAtX -c "SELECT json_agg(t) FROM (SELECT id, createdate, modificationtime, publicationdate FROM dvobject WHERE dtype='DataFile') t;" -o data/biocultural/datafile_dates.json
 # Actualizar fechas de los archivos adjuntos
 python3 -m src.operaciones.carga.biocultural_update_file_dates
-# Reindexar Solr
-docker exec dataverse curl -X DELETE http://localhost:8080/api/admin/index/timestamps
-docker exec dataverse curl http://localhost:8080/api/admin/index/continue
 ```
 
 ### Datos Biológicos
