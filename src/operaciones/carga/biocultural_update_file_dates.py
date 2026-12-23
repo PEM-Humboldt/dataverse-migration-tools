@@ -3,6 +3,9 @@ import psycopg2
 from pathlib import Path
 from psycopg2 import OperationalError
 from src.config import Config
+from src.utilitarios.logger import logger
+
+# Original from https://github.com/scholarsportal/dataverse-migration-scripts/blob/master/update_dates_datafiles.py
 
 config = Config()
 
@@ -16,19 +19,19 @@ def create_connection(db_name, db_user, db_password, db_host, db_port):
             host=db_host,
             port=db_port,
         )
-        print("Connection to PostgreSQL DB successful")
+        logger.info("Connection to PostgreSQL DB successful")
     except OperationalError as e:
-        print(f"The ERROR '{e}' occurred")
+        logger.error(f"The ERROR '{e}' occurred")
     return connection
 
 def execute_query(connection, query):
     cursor = connection.cursor()
     try:
         cursor.execute(query)
-        print("Query executed successfully")
+        logger.info("Query executed successfully")
         connection.commit()
     except OperationalError as e:
-        print(f"The ERROR '{e}' occurred")
+        logger.error(f"The ERROR '{e}' occurred")
 
 def execute_read_query(connection, query):
     cursor = connection.cursor()
@@ -38,7 +41,7 @@ def execute_read_query(connection, query):
         result = cursor.fetchall()
         return result
     except OperationalError as e:
-        print(f"The ERROR '{e}' occurred")
+        logger.error(f"The ERROR '{e}' occurred")
 
 def main():
     datafile_dates = Path(config.dv_data_dir) / "datafile_dates.json"
@@ -68,9 +71,9 @@ def main():
             modificationtime = d['modificationtime']
             publicationdate = d['publicationdate']
             r=execute_read_query(connection, "select * from dvobject where id={}".format(new_id))
-            print(len(r))
+            logger.info(len(r))
             for a in r:
-                print(r)
+                logger.info(r)
             if publicationdate is None:
                 query = "update dvobject set createdate='{}', modificationtime='{}' where id={} and dtype='DataFile'".format(
                 createdate, modificationtime, new_id)
@@ -79,9 +82,9 @@ def main():
                     publicationdate, createdate, modificationtime, new_id)
 
             execute_query(connection, query)
-            print(query)
+            logger.info(query)
         except Exception as e:
-            print("Error {}".format(e))
+            logger.error("Error {}".format(e))
 
     connection.close()
 if __name__ == "__main__":
