@@ -97,3 +97,30 @@ def write_bytes(content, path, filename):
     tmp = write_path.with_name(write_path.name + ".part")
     tmp.write_bytes(content)
     os.replace(tmp, write_path)
+
+def append_csv(row, path, filename, fieldnames):
+    try:
+        raw_dirpath = BASE_DIR / path
+        raw_dirpath.mkdir(parents=True, exist_ok=True)
+        raw_filepath = raw_dirpath / filename
+
+        file_exists = raw_filepath.exists() and raw_filepath.stat().st_size > 0
+        with open(raw_filepath, "a", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=fieldnames)
+            if not file_exists:
+                writer.writeheader()
+            writer.writerow(row)
+    except Exception as e:
+        raise RuntimeError(f"An error occured while appending to CSV in {raw_dirpath}") from e
+
+
+def append_jsonl(record, path, filename):
+    try:
+        raw_dirpath = BASE_DIR / path
+        raw_dirpath.mkdir(parents=True, exist_ok=True)
+        raw_filepath = raw_dirpath / filename
+
+        with open(raw_filepath, "a", encoding="utf-8") as f:
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+    except Exception as e:
+        raise RuntimeError(f"An error occured while appending to JSONL in {raw_dirpath}") from e

@@ -24,6 +24,8 @@ def main():
     logger.info(f"Using {mapped_datasets} as source")
     num_dirs = sum(1 for item in mapped_datasets.iterdir() if item.is_dir())
     logger.info(f"Number of mapped resources to upload: {num_dirs}")
+    
+    batch_size = 50
 
     migration_row = None
     report_fields = [
@@ -34,15 +36,14 @@ def main():
         "migration_success",
         "error_detail",
     ]
-    batch_size = 50
 
+    doi_corr_path = data_dir / 'doi_correspondance.json'
     corr_path = data_dir / 'correspondence_old_new.json'
     all_files_path = data_dir / 'all_data_files.json'
 
+    doi_correspondances = json.loads(doi_corr_path.read_text(encoding='utf-8')) if doi_corr_path.exists() else {}
     correspondence = json.loads(corr_path.read_text(encoding='utf-8')) if corr_path.exists() else {}
     all_total_files = json.loads(all_files_path.read_text(encoding='utf-8')) if all_files_path.exists() else {}
-
-    doi_correspondances = {}
 
     try:
         for idx, directory in enumerate(mapped_datasets.iterdir(), start=1):
