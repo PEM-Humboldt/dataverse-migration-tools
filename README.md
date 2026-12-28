@@ -228,6 +228,8 @@ python3 -m src.operaciones.carga.biocultural_update_dates
 
 **Ajustar fechas de archivos**
 
+> **NOTA:** Es necesario estar conectado a la VPN de AWS para poder conectarse a la base de datos y obtener las fechas de los archivos.
+
 ```sh
 # Guardar datos de archivos en dataverse de producción
 psql -h humbolt-biocult-public-prd.c4v0u4ikuu69.us-east-1.rds.amazonaws.com -p 5432 -U dvnapp -d dvndb -qAtX -c "SELECT json_agg(t) FROM (SELECT id, createdate, modificationtime, publicationdate FROM dvobject WHERE dtype='DataFile') t;" -o data/biocultural/datafile_dates.json
