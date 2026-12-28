@@ -3,7 +3,7 @@ from pathlib import Path
 import openpyxl
 from src.mapeo.reconstruct_mapping import load_dv_schemas, unflatten_dataset
 from src.mapeo.biocultural_aux_functions import migrate_access, migrate_altered, migrate_bounding_boxes, migrate_contractors, migrate_data_collection_situation, migrate_data_collectors, migrate_date, migrate_external_references, migrate_geographic_coverage, migrate_geographic_unit, migrate_grant_numbers, migrate_institute_parties, migrate_institutional_projects, migrate_keywords, migrate_language, migrate_operations, migrate_periods, migrate_release_date, migrate_vocabulary, state_table, vocabulary_table
-from src.formato.utilitarios.utils import format_error, normalize_string
+from src.formato.utilitarios.utils import normalize_string
 from src.utilitarios.files import read_json, read_xlsx, write_csv, write_json
 from src.config import Config
 from src.utilitarios.logger import logger
@@ -116,12 +116,17 @@ def citation_block_mapping(final_dict, flat_data):
         })
 
 def geospatial_block_mapping(final_dict, flat_data, states):
+    field_errors = {}
     geospatial_block = flat_data.get('geospatial') or {}
 
     if geospatial_block.get('geographicCoverageDescription'):
         final_dict['geospatial']['geographicCoverageDescription'] = geospatial_block.get('geographicCoverageDescription')
 
-    final_dict['geospatial']['geographicCoverage'] = migrate_geographic_coverage(geospatial_block.get('geographicCoverage'), states)
+    geo_cov_value, missing = migrate_geographic_coverage(geospatial_block.get('geographicCoverage'), states)
+    if geo_cov_value:
+        final_dict['geospatial']['geographicCoverage'] = geo_cov_value
+    if missing:
+        field_errors[f"geospatial/geographicCoverage"] = missing
 
     geographicUnit_value = migrate_geographic_unit(geospatial_block.get('geographicUnit'))
     if geographicUnit_value is not None:
@@ -129,7 +134,10 @@ def geospatial_block_mapping(final_dict, flat_data, states):
 
     final_dict['geospatial']['geographicBoundingBox'] = migrate_bounding_boxes(geospatial_block.get('geographicBoundingBox'))
 
+    return field_errors
+
 def socialscience_block_mapping(final_dict, flat_data, vocabulary):
+    field_errors = {}
     socialscience_block = flat_data.get('socialscience') or {}
     citation_block = flat_data.get('citation') or {}
 
@@ -152,9 +160,11 @@ def socialscience_block_mapping(final_dict, flat_data, vocabulary):
     vocab_fields = ['collectionMode', 'researchInstrument']
     for field in vocab_fields:
         table = vocabulary_table(vocabulary, f"socialscience/{field}")
-        value = migrate_vocabulary(socialscience_block.get(field), table)
+        value, missing = migrate_vocabulary(socialscience_block.get(field), table)
         if value:
             final_dict['socialscience'][field] = value
+        if missing:
+            field_errors[f"socialscience/{field}"] = missing
 
     situation_value = migrate_data_collection_situation(socialscience_block.get('dataCollectionSituation'), socialscience_block.get('collectionMode'))
     if situation_value:
@@ -165,6 +175,8 @@ def socialscience_block_mapping(final_dict, flat_data, vocabulary):
         value = migrate_operations(socialscience_block.get(field))
         if value:
             final_dict['socialscience'][field] = value
+
+    return field_errors
 
 def institutional_block_mapping(final_dict, flat_data, raw_data, socioecologic_data):
     availabilityStatus = raw_data['datasetVersion'].get('availabilityStatus')
@@ -232,85 +244,35 @@ def mapping_main(raw_data, catalogs, report):
         'externalReferences': {}
     }
 
-    try:
-        vocabulary = catalogs['vocabulary']
-        states = catalogs['states']
-        socioecologic_data = catalogs['socioecologic_data']
+    errors = {}
 
-        pid = raw_data['datasetVersion']['datasetPersistentId']
-        metadata_dict = raw_data['datasetVersion']['metadataBlocks']
-        flat_data = flatten_dataset(metadata_dict)
+    vocabulary = catalogs['vocabulary']
+    states = catalogs['states']
+    socioecologic_data = catalogs['socioecologic_data']
 
-        # Citation block
-        try:
-            citation_block_mapping(final_dict, flat_data)
-        except Exception as e:
-            logger.exception(f"An error occured while mapping Citation block for {pid}")
-            report.append({
-                'dataset': pid,
-                'block': 'citation',
-                'result': type(e).__name__,
-                'detail': format_error(e),
-            })
+    metadata_dict = raw_data['datasetVersion']['metadataBlocks']
+    flat_data = flatten_dataset(metadata_dict)
 
-        # Geographic block
-        try:
-            geospatial_block_mapping(final_dict, flat_data, states)
-        except Exception as e:
-            logger.exception(f"An error occured while mapping Geospatial block for {pid}")
-            report.append({
-                'dataset': pid,
-                'block': 'geospatial',
-                'result': type(e).__name__,
-                'detail': format_error(e),
-            })
+    # Citation block
+    citation_block_mapping(final_dict, flat_data)
 
-        # Social science block
-        try:
-            socialscience_block_mapping(final_dict, flat_data, vocabulary)
-        except Exception as e:
-            logger.exception(f"An error occured while mapping Social Science block for {pid}")
-            report.append({
-                'dataset': pid,
-                'block': 'socialscience',
-                'result': type(e).__name__,
-                'detail': format_error(e),
-            })
+    # Geographic block
+    gs_errors = geospatial_block_mapping(final_dict, flat_data, states)
+    if gs_errors:
+        errors.update(gs_errors)
 
-        # Institutional block
-        try:
-            institutional_block_mapping(final_dict, flat_data, raw_data, socioecologic_data)
-        except Exception as e:
-            logger.exception(f"An error occured while mapping Institutional block for {pid}")
-            report.append({
-                'dataset': pid,
-                'block': 'institutional',
-                'result': type(e).__name__,
-                'detail': format_error(e),
-            })
+    # Social science block
+    ss_errors = socialscience_block_mapping(final_dict, flat_data, vocabulary)
+    if ss_errors:
+        errors.update(ss_errors)
 
-        # External references block
-        try:
-            external_ref_block_mapping(final_dict, flat_data, raw_data)
-        except Exception as e:
-            logger.exception(f"An error occured while mapping External Reference block for {pid}")
-            report.append({
-                'dataset': pid,
-                'block': 'external',
-                'result': type(e).__name__,
-                'detail': format_error(e),
-            })
+    # Institutional block
+    institutional_block_mapping(final_dict, flat_data, raw_data, socioecologic_data)
 
-    except Exception as e:
-        logger.exception(f"Something's wrong with the file {pid}!")
-        report.append({
-            'dataset': pid,
-            'block': 'File error',
-            'result': type(e).__name__,
-            'detail': format_error(e),
-        })
+    # External references block
+    external_ref_block_mapping(final_dict, flat_data, raw_data)
 
-    return final_dict, report
+    return final_dict, errors
 
 def main():
     files = Path(config.dv_data_dir) / config.metadata_dir
@@ -329,13 +291,17 @@ def main():
 
     schema = load_dv_schemas()
     count = 0
-    report = []
 
+    error_report = []
     for file in list(files.iterdir()):
         file_errors = []
         raw_data = read_json(file)
-        mapped_dict, file_errors = mapping_main(raw_data, catalogs, file_errors)
+        mapped_dict, errors = mapping_main(raw_data, catalogs)
 
+        if errors:
+            for field, missing_values in errors.items():
+                for err in missing_values:
+                    error_report.append({"campo": field, "error": err})
         dv_blocks = unflatten_dataset(mapped_dict, schema)
 
         raw_data['datasetVersion']['metadataBlocks'] = dv_blocks
@@ -359,6 +325,7 @@ def main():
 
     write_csv(report, Path(config.dv_data_dir), 'mapping_report.csv', ['dataset', 'block', 'result', 'detail'])
 
+    write_csv(error_report, config.dv_data_dir, 'curation.csv')
     logger.info(f"Finished {count}")
 if __name__ == "__main__":
     main()
