@@ -1,8 +1,6 @@
 # Parse JSON to python dict
 from pathlib import Path
-
 import openpyxl
-
 from src.mapeo.reconstruct_mapping import load_dv_schemas, unflatten_dataset
 from src.mapeo.biocultural_aux_functions import migrate_access, migrate_altered, migrate_bounding_boxes, migrate_contractors, migrate_data_collection_situation, migrate_data_collectors, migrate_date, migrate_external_references, migrate_geographic_coverage, migrate_geographic_unit, migrate_grant_numbers, migrate_institute_parties, migrate_institutional_projects, migrate_keywords, migrate_language, migrate_operations, migrate_periods, migrate_release_date, migrate_vocabulary, state_table, vocabulary_table
 from src.formato.utilitarios.utils import normalize_string
@@ -235,7 +233,7 @@ def external_ref_block_mapping(final_dict, flat_data, raw_data):
     if value:
         final_dict['externalReferences']['externalReference'] = value   
 
-def mapping_main(raw_data, catalogs):
+def mapping_main(raw_data, catalogs, report):
     # Start looping over each metadatablock
     final_dict = {
         'citation': {},
@@ -294,8 +292,9 @@ def main():
     schema = load_dv_schemas()
     count = 0
 
-    error_report = [] #Registrarlo aquí
+    error_report = []
     for file in list(files.iterdir()):
+        file_errors = []
         raw_data = read_json(file)
         mapped_dict, errors = mapping_main(raw_data, catalogs)
 
@@ -310,8 +309,21 @@ def main():
         identifier = file.name.split("-")[0]
         dir_path = Path(config.dv_data_dir) / 'final_mapped' / identifier
         dir_path.mkdir(parents=True, exist_ok=True)
+
         write_json(raw_data, dir_path , file.name)
-        count += 1 
+        count += 1
+
+        if not file_errors:
+            report.append({
+                'dataset': raw_data['datasetVersion']['datasetPersistentId'],
+                'block': 'ALL',
+                'result': 'OK',
+                'detail': 'OK',
+            })
+        else:
+            report.extend(file_errors)
+
+    write_csv(report, Path(config.dv_data_dir), 'mapping_report.csv', ['dataset', 'block', 'result', 'detail'])
 
     write_csv(error_report, config.dv_data_dir, 'curation.csv')
     logger.info(f"Finished {count}")

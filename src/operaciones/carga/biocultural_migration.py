@@ -8,8 +8,14 @@ from src.utilitarios.files import write_csv, write_json
 
 config = Config()
 
+def checks_if_migrated(file_data, file):
+    eml_fields = file_data.get('datasetVersion', {}).get('metadataBlocks', {}).get('biologicalMetadata', {}).get('fields', [])
+    recurso_id = next((item["value"] for item in eml_fields if item.get("typeName") == "emlShortName"), file.stem)
+
+    return recurso_id
+
 def main():
-    logger.info("==== Starting resources upload to Dataverse version 6.10.1...")
+    logger.info("==== Starting BioCultural's resources upload to Dataverse version 6.10.1...")
     now = datetime.now()
     logger.info("Program started {}".format(now))
     mapped_datasets = Path(config.dv_data_dir) / "final_mapped"
@@ -30,6 +36,18 @@ def main():
 
             # Captures DOI (Dataset identifier)
             DOI = config.prefix_DOI + "/" + directory.name
+
+            if DOI in doi_correspondances:
+                logger.info(f"Omitiendo {directory.name}: ya fue migrado con DOI {doi_correspondances[DOI]}")
+                migration_report.append({
+                    "original_doi": DOI,
+                    "new_doi": DOI_NEW,
+                    "versions_succeeded": versions_succeeded,
+                    "versions_failed": versions_failed,
+                    "migration_success": (versions_failed == 0 and versions_succeeded > 0),
+                    "error_detail": "SKIPPING ALREADY EXISTS"
+                })
+                continue
             
             # Path where files are saved
             dir_path = Path(config.dv_data_dir) / "files" / directory.name
@@ -83,15 +101,14 @@ def main():
                 doi_correspondances = cv[5]
                 DOI_NEW = cv[4]
 
+                write_json(correspondence, Path(config.dv_data_dir), 'correspondence_old_new.json')
+
                 if cv_status:
                     versions_succeeded += 1
                 else:
                     versions_failed += 1
-                #if cv_status == False:
-                #    break
                 if cv_status == False:
                     logger.error("❌ main func 1: Cannot create version for {}".format(DOI))
-                    #continue
                     raise RuntimeError(f"❌ Massive error. Can't create {version.name}")
                 now = datetime.now()
                 logger.info("Dataset {} ended {} ".format(directory, now))
@@ -107,10 +124,22 @@ def main():
                 "new_doi": DOI_NEW,
                 "versions_succeeded": versions_succeeded,
                 "versions_failed": versions_failed,
-                "migration_success": (versions_failed == 0 and versions_succeeded > 0)
+                "migration_success": (versions_failed == 0 and versions_succeeded > 0),
+                "error_detail": ""
             })
+
+
         except Exception as e:
             logger.error("❌ Error with dataset 1 {}, Error {}".format( directory, e))
+            migration_report.append({
+                "original_doi": directory,
+                "new_doi": DOI_NEW if DOI_NEW else None,
+                "versions_succeeded": versions_succeeded,
+                "versions_failed": versions_failed,
+                "migration_success": (versions_failed == 0 and versions_succeeded > 0),
+                "error_detail": str(e)
+            })
+
         try:
             for t in total_files:
                 all_total_files[t] = total_files[t]["new_id"]
@@ -118,9 +147,8 @@ def main():
             print("❌ An exception occured! Check the logs for more info.")
             logger.error("❌ An exception occured!", e)
 
-    write_csv(migration_report, Path(config.dv_data_dir), 'migration_report.csv', migration_report[0].keys())
-    write_json(doi_correspondances, Path(config.dv_data_dir), 'doi_correspondance.json')
-    write_json(correspondence, Path(config.dv_data_dir), 'correspondence_old_new.json')
+        write_csv(migration_report, Path(config.dv_data_dir), 'migration_report.csv', migration_report[0].keys())
+
     write_json(all_total_files, Path(config.dv_data_dir), 'all_data_files.json')
 
     now = datetime.now()
