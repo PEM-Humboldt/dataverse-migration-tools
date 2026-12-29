@@ -420,13 +420,8 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
                         DOI_NEW=persistentId 
                         DOI = DOI_NEW
                         doi_correspondances[original_dataset_id] = DOI_NEW
-                        if alias == config.dv_biologico_alias:
-                            write_json(doi_correspondances, Path(config.ceiba_data_dir), 'doi_correspondance.json')
-                        if alias == config.dv_goegrafico_alias:
-                            write_json(doi_correspondances, Path(config.gn_data_dir), 'doi_correspondance.json')
                     else:
                         doi_correspondances[DOI] = DOI_NEW
-                        write_json(doi_correspondances, Path(config.dv_data_dir), 'doi_correspondance.json')
 
                     correspondence[original_dataset_id] = new_dataset_id # old dataset id with new one
 

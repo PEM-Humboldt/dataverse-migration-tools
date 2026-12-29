@@ -43,3 +43,4 @@ def check_lock(DOI_NEW):
         logger.error("❌ check_lock. Error {}, dataset {} ".format(e, DOI_NEW))
         return False
     return True
+

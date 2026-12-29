@@ -25,7 +25,7 @@ def main():
     num_dirs = sum(1 for item in mapped_datasets.iterdir() if item.is_dir())
     logger.info(f"Number of mapped resources to upload: {num_dirs}")
     
-    batch_size = 50
+    batch_size = 5
 
     migration_row = None
     report_fields = [
@@ -173,10 +173,12 @@ def main():
             if idx % batch_size == 0:
                 write_json(correspondence, data_dir, 'correspondence_old_new.json')
                 write_json(all_total_files, data_dir, 'all_data_files.json')
+                write_json(doi_correspondances, data_dir, 'doi_correspondance.json')
 
     finally:
         write_json(correspondence, data_dir, 'correspondence_old_new.json')
         write_json(all_total_files, data_dir, 'all_data_files.json')
+        write_json(doi_correspondances, data_dir, 'doi_correspondance.json')
     
     now = datetime.now()
     logger.info("Program ended {}".format(now))
