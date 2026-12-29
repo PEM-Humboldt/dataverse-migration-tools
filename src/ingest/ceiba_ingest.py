@@ -6,13 +6,13 @@ from src.ingest.utilitarios.xml_to_dict import xml_to_dict_tree
 from src.formato.utilitarios.map_inventory import attach_inventory_data
 from src.config import Config
 from src.utilitarios.files import write_csv, write_json
-from src.formato.ceiba_format import map_biologico_inventory
+from src.formato.ceiba_format import map_biologico_inventory, resolve_ceiba_inventory
 from src.utilitarios.logger import logger
 
 config = Config()
 EML_PATTERN = re.compile(r"^eml-(\d+)(?:\.(\d+))?\.xml$")
 OUTPUT_DIR = f"{config.ceiba_data_dir}/{config.metadata_dir}"
-INLINE_TAGS = {"emphasis", "subscript", "superscript", "i", "b", "u"}
+INLINE_TAGS = {"emphasis", "subscript", "superscript", "i", "b", "u", "ulink"}
 LIST_TAGS = {"creator", "contact", "keyword", "keywordSet", "personnel", "associatedParty", "taxonClassification", "para"}
 
 def read_resources():
@@ -114,18 +114,33 @@ def main():
     successes = 0
     fails = 0
 
-    full_index = map_biologico_inventory(config.i2d_inventory)
+    biological_identifiers = []
+    full_index = map_biologico_inventory(config.i2d_inventory, biological_identifiers=biological_identifiers)
+    ceiba_index, counts = resolve_ceiba_inventory(full_index, (r.name for r in resources), biological_identifiers)
+    logger.info(
+        "Inventario biológico CEIBA: coincidencias exactas=%d, normalizadas recuperadas=%d, "
+        "sin correspondencia=%d, rechazos por ambigüedad en el inventario=%d y en CEIBA=%d.",
+        counts["exact"], counts["normalized"], counts["missing"],
+        counts["ambiguous_inventory"], counts["ambiguous_ceiba"],
+    )
 
     inventory_mapping = []
+    detail = ''
+    not_published = 0
     for r in resources:
         try:
             data = process_metadata(r)
 
-            full_dict = attach_inventory_data(full_index, data['ceiba_identifier'], 'biologico', data['resource_dict'])
+            full_dict = attach_inventory_data(ceiba_index, data['ceiba_identifier'], 'biologico', data['resource_dict'])
             write_json(full_dict, f"{OUTPUT_DIR}/{r.name}", "resource_metadata.json")
 
             export_file_references(r, data['latest_version'])
-            inventory_mapping.append({'resource': r.name, 'latest_version': data['latest_version']})
+            if data['latest_version'] is None:
+                detail = 'No published version found.'
+                not_published += 1
+            else:
+                detail = 'OK'
+            inventory_mapping.append({'resource': r.name, 'latest_version': data['latest_version'] if data['latest_version'] else 0, 'detail': detail })
             successes+=1 
         except Exception as e:
             logger.exception(f"Failed to process resource {r} - ERROR")
@@ -133,6 +148,8 @@ def main():
 
     write_csv(inventory_mapping, Path(config.ceiba_data_dir), 'inventory.csv')
     logger.info(f"Ceiba ingest finished - Number of SUCCESS: {successes} | Number of FAILS: {fails}")
+    logger.info(f"Ceiba ingest report: Total number of resources: {successes + fails} - Number of unpublished resources: {not_published} (will skip mapping) - Number of published resources: {successes + fails - not_published}")
+
 
 if __name__ == '__main__':
     main()

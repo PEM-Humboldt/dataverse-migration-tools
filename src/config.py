@@ -10,7 +10,7 @@ class Config:
         self.metadata_dir = os.getenv('METADATA_DIR')
         self.files_dir = os.getenv('FILES_DIR')
         self.i2d_inventory = os.getenv('INVENTORY_PATH')
-        self.vocabularies = os.getenv('VOCABULARIES_PATH')
+        self.vocabularies = os.getenv('BIOCULTURAL_VOCABULARIES_PATH')
         self.tsv_files = os.getenv('TSV_FILES_PATH')
         self.prefix_DOI = os.getenv('PREFIX_DOI')
 
