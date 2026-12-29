@@ -448,11 +448,13 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
                 else:
                     payload = payload
 
-                # Checks the current dataset's ID
-                api_url = "/api/datasets/:persistentId?persistentId={0}".format(DOI_NEW)
-                url = config.dv_target_url + api_url 
-                r = config.api_target.get_request(url, auth=True)
-                dataset_id = r.json()['data']['id']
+                # Gets the current dataset's ID
+                dataset_id = correspondence.get(original_dataset_id)
+                if dataset_id is None:
+                    api_url = "/api/datasets/:persistentId?persistentId={0}".format(DOI_NEW)
+                    url = config.dv_target_url + api_url
+                    r = config.api_target.get_request(url, auth=True)
+                    dataset_id = r.json()['data']['id']
 
                 # Uses said ID to send the put_request to update the metadata
                 payload['datasetId']=dataset_id
@@ -479,25 +481,6 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
                     status = delete_files(du_files, total_files, DOI_NEW)
                     if status == False:
                         return False, correspondence, first, DOI, DOI_NEW, doi_correspondances, f"Error al eliminar archivos del dataset {DOI_NEW}"
-                    r = config.api_target.get_dataset(DOI_NEW, ":latest")
-                    if r.status_code == 503:
-                        logger.critical("503 - Server {} is unavailable".format(config.dv_target_url))
-                        sys.exit()
-                    if r.status_code != 200:
-                        logger.error("❌ create_version func: Get dataset metadata error for {}, status {}, message {}".format(DOI, r.status_code, resp.text ))
-                        return False, correspondence, first, DOI, DOI_NEW, doi_correspondances, f"Error al buscar el dataset {DOI_NEW}"
-                    fields = r.json()['data']['latestVersion']['metadataBlocks']['citation']['fields']
-                    for field in fields:
-                        if field['typeName'] == 'producer':
-                            fs = payload['metadataBlocks']['citation']['fields']
-                            ex = False
-                            for f in fs:
-                                if field['typeName'] == 'producer':
-                                    ex = True
-                                    break
-                            if not ex:
-                                payload['metadataBlocks']['citation']['fields'].append(field)
-                            break
 
                 # Add files
                 a_files = check_add_files(files_list, total_files)

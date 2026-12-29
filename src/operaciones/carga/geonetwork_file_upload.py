@@ -72,10 +72,6 @@ def load_resource_files(pid, files_list, max_workers=3): #files_lis, reporte_row
                 "detalle": str(e)
             }
 
-        # with csv_lock:
-        #     reporte_rows.append(row)
-        #     write_csv(reporte_rows, config.gn_data_dir, "reporte_migracion.csv", fieldnames=fieldnames)
-
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         executor.map(process_single_file, files_list)
 
