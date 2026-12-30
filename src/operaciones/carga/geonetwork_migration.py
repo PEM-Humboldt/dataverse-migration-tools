@@ -1,69 +1,80 @@
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
-import json
 from pathlib import Path
-from src.operaciones.carga.resources_upload import create_version
+import threading
+
 from src.config import Config
 from src.utilitarios.logger import logger
+from src.utilitarios.migration import get_original_id
+from src.operaciones.carga.common import load_state, process_file, save_report_files
+from utilitarios.files import append_csv
 
 config = Config()
 
+def checks_if_migrated(file_data, file):
+    return get_original_id(file_data.get('datasetVersion', {}))
+
 def main():
-    print("==== Starting main...")
-    logger.info("==== Starting resources upload to Dataverse version 6.10.1...")
+    logger.info("==== Starting Geonetwork's resources upload to Dataverse version 6.10.1...")
     now = datetime.now()
+
+    data_dir = Path(config.gn_data_dir)
+
+    mapped_datasets = data_dir / "raw"
+
     logger.info("Program started {}".format(now))
-    mapped_datasets = Path(config.gn_data_dir) / "raw"
     logger.info(f"Using {mapped_datasets} as source")
-    num_dirs = sum(1 for item in mapped_datasets.iterdir() if item.is_dir())
+    num_dirs = sum(1 for item in mapped_datasets.iterdir())
     logger.info(f"Number of mapped resources to upload: {num_dirs}")
-    correspondence = {}
-    all_total_files = {}
-    for file in mapped_datasets.iterdir():
-        print(f"/////////////// Starting to upload data for {file.name} ///////////////")
-        logger.info(f"/////////////// Starting to upload data for {file.name} ///////////////")
-        try:
-            now = datetime.now()
-            logger.info("Dataset {} started {} ".format(file, now))
-            total_files = json.loads('{}')
 
-            print("DIRECTORY ", file, " NAME ", file.name)
-            
-            # Path where files are saved
-            dir_path = Path(config.gn_data_dir) / "inventory"
+    correspondence, all_total_files, doi_correspondances = load_state(data_dir)
 
-            # Reads version's stored json                 
-            with open(file, 'r', encoding='utf-8') as file:
-                file_data = json.load(file)
-
-            only = True
-            DOI = None
-            DOI_NEW = None
-            first = True
-            cv = create_version(file_data, only, DOI, DOI_NEW, dir_path, total_files, correspondence, first, config.dv_goegrafico_alias)
-
-            print("--- Final response aster create_version is ", cv)
-            correspondence = cv[1]
-            cv_status = cv[0]
-            first = cv[2]
-            print("............ Finishing. correspondance, cv_status, first: ", correspondence, cv_status, first)
-            if cv_status == False:
-                logger.error("❌ main func 2: Cannot create version for {}".format(file.name))
-                raise RuntimeError(f"Massive error. Can't create {file.name}")
-            now = datetime.now()
-            logger.info("Dataset {} ended {} ".format(file, now))
-        except Exception as e:
-            logger.error("Error with dataset 2 {}, Error {}".format( file, e))
-        try:
-            for t in total_files:
-                all_total_files[t] = total_files[t]["new_id"]
-        except Exception as e:
-            print("An exception occured! Check the logs for more info.")
-            logger.error(e)
+    batch_size = 50
+    report_fields = [ "original_resource",
+        "original_id",
+        "new_doi",
+        "status",
+        "error_detail"]
     
-    with open('correspondence_old_new.json', 'w') as outfile:
-        json.dump(correspondence, outfile, indent=4, sort_keys=True)
-    with open('all_data_files.json', 'w') as outfile:
-        json.dump(all_total_files, outfile, indent=4, sort_keys=True)
+    data_lock = threading.Lock()
+    
+    try:        
+        files = [item for item in mapped_datasets.iterdir() if item.is_file()]
+        
+        count = 0
+        max_workers = 2
+        
+        dir_path = data_dir / "inventory"
+
+        with ThreadPoolExecutor(max_workers = max_workers) as executor:
+            futures = [
+                executor.submit(
+                    process_file,
+                    file, 
+                    dir_path, 
+                    all_total_files, 
+                    correspondence, 
+                    doi_correspondances,
+                    "original_id", 
+                    config.dv_goegrafico_alias,
+                    data_lock
+                ) for file in files
+            ]
+
+            for future in as_completed(futures):
+                migration_row = future.result()
+                count += 1
+
+                append_csv(migration_row, data_dir, 'migration_report.csv', report_fields)
+                
+                if count % batch_size == 0:
+                    with data_lock:
+                        save_report_files(correspondence, all_total_files, doi_correspondances, data_dir)
+                        
+    finally:
+        with data_lock:
+            save_report_files(correspondence, all_total_files, doi_correspondances, data_dir)
+
     now = datetime.now()
     logger.info("Program ended {}".format(now))
 

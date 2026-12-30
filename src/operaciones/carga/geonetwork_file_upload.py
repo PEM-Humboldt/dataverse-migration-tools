@@ -33,7 +33,7 @@ def load_gn():
     except Exception as e:
         logger.error("An error occured while saving the files.", e)
 
-def load_resource_files(pid, files_list, reporte_rows, fieldnames, max_workers=3):
+def load_resource_files(pid, files_list, max_workers=2):
     def process_single_file(file_metadata):
         filename = file_metadata['dataFile']['filename']
         size = int(file_metadata['dataFile']['filesize'])
@@ -69,10 +69,6 @@ def load_resource_files(pid, files_list, reporte_rows, fieldnames, max_workers=3
                 "estado": "ERROR",
                 "detalle": str(e)
             }
-
-        with csv_lock:
-            reporte_rows.append(row)
-            write_csv(reporte_rows, config.gn_data_dir, "reporte_migracion.csv", fieldnames=fieldnames)
 
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         executor.map(process_single_file, files_list)
