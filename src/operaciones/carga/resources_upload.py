@@ -1,6 +1,7 @@
 from pathlib import Path
 
-from src.utilitarios.migration import check_lock
+from src.operaciones.carga.geonetwork_file_upload import load_resource_files
+from src.utilitarios.migration import check_lock, get_original_id
 from src.operaciones.carga.file_upload import load
 from src.config import Config
 from pyDataverse.models import Datafile
@@ -51,11 +52,8 @@ def find_extension(originalFileFormat):
     return ""
 
 def publish_version(vm, DOI_NEW):
-    print("==== Starting: Publish_version...")
     check = check_lock(DOI_NEW)
 
-    print("--- Check lock response:", check)
-    print("--- VM is: ", vm)
     if check == False:
         return check
     try:
@@ -64,15 +62,14 @@ def publish_version(vm, DOI_NEW):
         else:
             resp = config.api_target.publish_dataset(DOI_NEW, 'major')
 
-        print("--- After calling publish_dataset(), response is (fingers crossed): ", resp.json())
         if resp.status_code in (200, 202):
             check_lock(DOI_NEW)  # Espera a que termine 'finalizePublication'
             return True
         else:
-            logger.error("❌ publish_version func: Error publishing dataset {} status {} message {}".format(DOI_NEW, resp.status_code, resp.json()))
+            logger.error("❌ publish_version func: Error publishing dataset {} status {} message {}".format(DOI_NEW, resp.status_code, resp.text))
             return False
     except Exception as e:
-        logger.error("❌ publish_version error. Error {}, dataset {} ".format(e, DOI_NEW))
+        logger.error("❌ publish_version error raised. Error {}, dataset {} ".format(e, DOI_NEW))
         return False
 
 def update_file_metadata(prev_file, file, field):
@@ -189,14 +186,10 @@ def update_files(files_list, total_files, DOI_NEW):
         total_files[old_id]['file'] = file
 
 def add_files(files_list, version, DOI, DOI_NEW, dir_path, total_files, alias, doi_correspondances):
-    print("====================== Loading files... =====================")
-    print("--- Dirpath: ", dir_path)
-    print("--- Files list: ", files_list)
-
-    for file in files_list:
-        logger.info("==== Starting {0}".format(file["dataFile"]["filename"]))
-        storageIdentifier = None
-        try:
+    try:
+        for file in files_list:
+            logger.info("Uploading file: {0}".format(file["dataFile"]["filename"]))
+            storageIdentifier = None
             filename = file["dataFile"]["filename"]
             storageIdentifierId = file.get("dataFile").get("storageIdentifier")
             if storageIdentifierId:
@@ -245,25 +238,26 @@ def add_files(files_list, version, DOI, DOI_NEW, dir_path, total_files, alias, d
             if 'directoryLabel' in file:
                 df_dict['directoryLabel'] = file['directoryLabel']
             if 'label' in file:
-               df_dict['label'] = file['label']
+                df_dict['label'] = file['label']
             if 'provFreeform' in file:
                 df_dict["provFreeform"] = file['provFreeform']
             
             df.set(df_dict)
-            logger.info(df.json());
-            logger.info("It is filename {0}".format(filename))
+            logger.info("Current file is %s", df.json());
 
-            
-            load(file, version, DOI_NEW, value_key, total_files, alias)
+            if alias != config.dv_goegrafico_alias:
+                load(file, version, DOI_NEW, value_key, total_files, alias)
 
-        except Exception as e:
-            logger.error("❌ add_files error. Error {}, filename {}, storageIdentifier {}, directory {}".format(e, filename, storageIdentifier, dir_path))
-            return False
+        if alias == config.dv_goegrafico_alias:
+            return load_resource_files(DOI_NEW, files_list, total_files)
+
+    except Exception as e:
+        logger.error("❌ add_files error. Error {}, filename {}, storageIdentifier {}, directory {}".format(e, filename, storageIdentifier, dir_path))
+        return False
 
     return True
 
 def clean_version(version):
-    print("==== Starting: clean version function...")
     if 'id' in version:
         del version['id']
     if 'datasetId' in version:
@@ -318,16 +312,27 @@ def check_and_update_subject(version):
 
     return version
 
+def validate_license(inventory_data, target_version, type):
+    access_value = inventory_data.get(type, {}).get('tipo_acceso')
+    str_value = str(access_value).lower().strip()
+    match str_value:
+        case 'libre a nivel interno y externo':
+            target_version['license'] = {
+                "name": "CC BY-NC 4.0",
+                "uri": "https://creativecommons.org/licenses/by-nc/4.0/"
+                }
+        case 'libre a nivel interno' | 'restringido temporalmente':
+            target_version['termsOfUse'] = access_value
+        case _:
+            logger.warning(f"No terms of access recognized: {access_value}")
+
 def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspondence, doi_correspondances, first, alias):
-    print("==== Starting: Create_version ==============")
     logger.info("==== Starting: Create_version ==============")
     try:
         # Deletes inventory_data from payload since Dataverse api will reject it otherwise
-        print("--- Limpiando json ---")
-        version.pop('inventory_data', None)
+        inventory_data = version.pop('inventory_data', None)
         payload = version
 
-        print("Checkpoint 1")
         try:
             if 'datasetVersion' in payload:
                 target_version = payload['datasetVersion']
@@ -346,7 +351,6 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
                         vm = target_version['versionMinorNumber']
             else:
                 if 'versionNumber' in target_version:
-                    print("I found a versionNumber!!! >.<")
                     v = target_version['versionNumber']
                     vm = target_version['versionMinorNumber']
                 else:
@@ -355,13 +359,20 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
 
             # If is biological data, then it captures original eml short name
             if alias == config.dv_biologico_alias:
+                if not target_version.get('license') and not target_version.get('termsOfUse'):
+                    validate_license(inventory_data, target_version, 'biologico')
                 eml_field = target_version['metadataBlocks']['biologicalMetadata']['fields']
                 original_dataset_id = next(
                     (f["value"] for f in eml_field if f.get("typeName") == "emlShortName"),
-                    None  # Default value
+                    None
                 )
 
-            print(f"Running {v}-{vm} version")
+            # If is geographic data, then it captures original ID
+            if alias == config.dv_goegrafico_alias:
+                if not target_version.get('license') and not target_version.get('termsOfUse'):
+                    validate_license(inventory_data, target_version, 'geografico')
+                original_dataset_id = get_original_id(target_version)
+
             version_number = f"{v}.{vm}" if v != ':draft' else 'DRAFT'
 
             logger.info("--- Current version of dataset is : Major V: %s Minor V: %s", v, vm)
@@ -369,92 +380,69 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
             if 'datasetId' in target_version:
                 original_dataset_id = target_version['datasetId']
 
-            print("Checkpoint 1 - Running as expected... ")
-
-            if 'files' in target_version:
-                files_list = target_version['files']
-
-            print("Checkpoint 3")
+            files_list = target_version.get('files', [])
 
             target_version = clean_version(target_version)
 
-            print("Checkpoint 2 - Running as expected... ")
-
             payload['datasetVersion'] = target_version
-
-            print("Asking: Is it first version? ---->", first)
 
             # If it's the first version of the dataset, means the dataset still doesn't exists, it:
             # 1. Creates the dataset
             # 2. Creates a correspondance.json with the new ID and the old ID
             # 3. Add files to version, if it has them.
             # 4. Checks if is a draft or a published version.
-            print("Checkpoint 4")
             if first:
-                print("--- About to upload first version with identifier: ", DOI)
-                if (v != ':draft'):
-                    print("It's first but is NOT a draft. Keep")
+                logger.info("--- About to upload first version with identifier: %s ", DOI)
+
+                # Keeps original DOI wether is draft or not
+                if alias == config.dv_socioecologico_alias:
                     resp = config.api_target.create_dataset(alias, payload, DOI, False)
                 else:
-                    print("It's first but is a draft.")
+                    logger.info("Assigning a new DOI")
                     resp = config.api_target.create_dataset(alias, payload)
                     if resp.status_code == 201:
-                        ### IMPORTANTE sobre DOI AND DOI_NEW -> En un principio los dos son lo mismo, o 'None' o 'doi.../...'. En este punto
-                        # se bifurca la cosa: DOI pasa a ser solo el identificador por ejemplo 5CKICO mientras que DOI_NEW se mantiene o pasa a ser
-                        # 'doi.../...'
                         DOI_NEW = resp.json()['data']['persistentId']
-                        print("❗ IMPORTANT : THIS IS THE DOI CREATED IN TARGET. New is ", DOI_NEW, " original is ", DOI)
+                        logger.info("New DOI created in target. New is %s, original is %s", DOI_NEW, DOI)
                     else:
-                        print("❗ Something may have happened. Check response below.")
-                        err_text = resp.text
-                        logger.error("❌ create_version func: Create dataset error for {}, status {} - {}".format(DOI, resp.status_code, err_text))
-                        logger.exception("Exception raised")
-                        return False, correspondence, first, DOI, DOI_NEW, doi_correspondances, f"Error creando dataset ({resp.status_code}): {err_text}"
-
-                print("UPLOAD of first version is DONE - RESPONSE IS: ", resp.status_code)
-                print(resp.json())
-                print("Checkpoint 3 - Running as expected... ")
+                        logger.warning("❗ Something may have happened. Check response below.")
+                        logger.error("❌ create_version func: Create dataset error while assinging a new DOI for {}, status {} - {}".format(DOI, resp.status_code, resp.text))
+                        return False, correspondence, first, DOI, DOI_NEW, doi_correspondances, f"Error creando dataset ({resp.status_code}): {resp.text}"
 
                 if resp.status_code == 503:
-                    print("❌ Critical error. Check logs.")
+                    logger.error("❌ Critical error. Check logs.")
                     logger.critical("503 - Server {} is unavailable".format(config.dv_target_url))
                     sys.exit()
                 if resp.status_code == 200 or resp.status_code == 201:
-                    print(" ✅ Creation of dataset's version was sucessfull")
-
                     first = False
                     new_dataset_id = resp.json()['data']['id']
-                    print("The newly created dataset's id  is: ", new_dataset_id)
+                    logger.info(" ✅ Creation of dataset's version was sucessfull. Dataset's ID is %s", new_dataset_id)
                     persistentId = resp.json()['data']['persistentId']
-                    #new_doi = persistentId.split("/")[1]
                     if DOI is None:
                         DOI_NEW=persistentId 
                         DOI = DOI_NEW
                         doi_correspondances[original_dataset_id] = DOI_NEW
-                        write_json(doi_correspondances, Path(config.ceiba_data_dir), 'doi_correspondance.json')
-                        print("DOI CORRESPONDANCES......... ===>>>>>>>>>>>>")
-                        print(doi_correspondances)
-                        #DOI = new_doi
+                        if alias == config.dv_biologico_alias:
+                            write_json(doi_correspondances, Path(config.ceiba_data_dir), 'doi_correspondance.json')
+                        if alias == config.dv_goegrafico_alias:
+                            write_json(doi_correspondances, Path(config.gn_data_dir), 'doi_correspondance.json')
                     else:
                         doi_correspondances[DOI] = DOI_NEW
                         write_json(doi_correspondances, Path(config.dv_data_dir), 'doi_correspondance.json')
 
                     correspondence[original_dataset_id] = new_dataset_id # old dataset id with new one
 
-                    print("--- About to add files to newly created dataset", files_list,  DOI_NEW, dir_path, total_files)
+                    logger.info("--- Starting file upload to newly created dataset. Files list is %s", files_list)
                     status = add_files(files_list, version_number, DOI, DOI_NEW, dir_path, total_files, alias, doi_correspondances)
-                    print("File upload done. Status is ", status)
 
                     if status == False:
+                        logger.error("❌ create_version func: An error occured while saving the files.")
                         return False, correspondence, first, DOI, DOI_NEW, doi_correspondances, "Error al subir archivos (add_files)"
                     if v != ':draft':
-                        print("--- I SHOULD BE PUBLISHING!")
                         status = publish_version(vm, DOI_NEW)
-                        print("--- And my status isssssssssssssssssssssssss", status)
                         if status == False:
                             return False, correspondence, first, DOI, DOI_NEW, doi_correspondances, f"Error al publicar versión (publish_version) para {DOI_NEW}"
                 else:
-                    logger.error("❌ create_version func: Create dataset error for {}, status {}".format( DOI, resp.status_code))
+                    logger.error("❌ create_version func: Create dataset error {}, status {}, message {}".format( DOI, resp.status_code, resp.text))
                     return False, correspondence, first, DOI, DOI_NEW, doi_correspondances, f"Error al crear el dataset {resp.json()}"
             # 5. If it's not a first version, it updated (put_request) metadatablocks and then checks for new/modified/deleted files.
             # 6. If new version is not a draft, then it publishes it.
@@ -486,16 +474,13 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
                     logger.error("❌ create_version func: Update dataset metadata error for {}, status {}".format(DOI, r.status_code) )
                     return False, correspondence, first, DOI, DOI_NEW, doi_correspondances, f"Error al actualizar el dataset {r.json()}"
 
-                logger.info("✅ Put request worked correctly. Metadata is updated for new version!")
-                print("✅ Put request worked correctly. Metadata is updated for new version!")
+                logger.info("✅ Put request worked correctly. Metadata is updated for new version.")
 
                 # Starting files update
-                print("Files list: ", files_list)
-                print("Total files: ", total_files)
+                logger.info("File update starting. Current files are: %s", total_files)
 
                 # Delete files
                 du_files = check_delete_files(files_list, total_files)
-                print("--- Deleting files ... ", du_files)
                 if len(du_files) > 0:
                     status = delete_files(du_files, total_files, DOI_NEW)
                     if status == False:
@@ -505,7 +490,7 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
                         logger.critical("503 - Server {} is unavailable".format(config.dv_target_url))
                         sys.exit()
                     if r.status_code != 200:
-                        logger.error("❌ create_version func: Get dataset metadata error for {}, status {}".format(DOI, r.status_code ))
+                        logger.error("❌ create_version func: Get dataset metadata error for {}, status {}, message {}".format(DOI, r.status_code, resp.text ))
                         return False, correspondence, first, DOI, DOI_NEW, doi_correspondances, f"Error al buscar el dataset {DOI_NEW}"
                     fields = r.json()['data']['latestVersion']['metadataBlocks']['citation']['fields']
                     for field in fields:
@@ -521,33 +506,27 @@ def create_version(version, only, DOI, DOI_NEW, dir_path, total_files, correspon
                             break
 
                 # Add files
-                print("--- Adding files ...")
                 a_files = check_add_files(files_list, total_files)
-                print("These are the new files found:", a_files)
                 status = add_files(a_files[0],version_number, DOI, DOI_NEW, dir_path, total_files, alias, doi_correspondances)
-                print("Finished adding the new files. Status =>", status)
                 if status == False:
                     return False, correspondence, first, DOI, DOI_NEW, doi_correspondances, f"Error al cargar archivos del dataset {DOI_NEW}"
 
-                print("I'm about to update files...")
                 update_files(a_files[1], total_files, DOI_NEW)
 
-                print("In this version: ", v)
                 if v != ':draft':
-                    print("--- All the files were updated and this is NOT a draft. I'm going to publish the new version right now!! ")
+                    logger.info("✅ All the files were updated and this is a published version. Publishing now... ")
                     status = publish_version(vm, DOI_NEW)
-                    print("Finished publishing new version. STATUS HERE", status)
+                    logger.info("✅ New version succesfully published.")
                     if status == False:
                         return False, correspondence, first, DOI, DOI_NEW, doi_correspondances, f"Error al publicar la versión {v}-{vm} para {DOI_NEW}"
 
         except Exception as e:
-            logger.error("❌ create_version func: dataset {} Error {}".format(DOI,e))
+            logger.error("❌ create_version func: Exception raised on dataset {} Error {}".format(DOI,e))
             return False, correspondence, first, DOI, DOI_NEW, doi_correspondances, str(e)
 
         return True, correspondence, first, DOI, DOI_NEW, doi_correspondances
     except Exception as e:
-        logger.error("❌ An error occured while creating the versions.", e)
-        print("❌ ERROR while creating the versions. Check logs!")
+        logger.error("❌ A mayor exception raised while creating this dataset.", e)
         return False, correspondence, first, DOI, DOI_NEW, doi_correspondances, str(e)
 
 def get_datasets(parent, datasets):
@@ -566,7 +545,6 @@ def get_datasets(parent, datasets):
     return  datasets
 
 def main():
-    print("==== Starting main...")
     logger.info("==== Starting resources upload to Dataverse version 6.10.1...")
     now = datetime.now()
     logger.info("Program started {}".format(now))
@@ -577,7 +555,6 @@ def main():
     correspondence = {}
     all_total_files = {}
     for directory in mapped_datasets.iterdir():
-        print(f"/////////////// Starting to upload data for {directory.name} ///////////////")
         logger.info(f"/////////////// Starting to upload data for {directory.name} ///////////////")
         try:
             now = datetime.now()
@@ -585,7 +562,6 @@ def main():
             total_files = json.loads('{}')
 
             # Captures DOI (Dataset identifier)
-            print("DIRECTORY ", directory, " NAME ", directory.name)
             DOI = config.prefix_DOI + "/" + directory.name
             
             # Path where files are saved
@@ -605,7 +581,6 @@ def main():
 
             first = True
             for version in sorted_versions:
-                print(f" ----- Working with {version.name} version -------- ")
                 logger.info(f" ----- Working with {version.name} version -------- ")
                 """ ⚠️⚠️⚠️⚠️⚠️⚠️ ¡¡¡¡¡¡¡¡¡¡¡MUCHO CUIDADO!!!!!!! ¡¡¡¡¡¡¡¡¡¡¡¡¡¡¡¡¡¡¡¡¡¡¡¡WARNING EXTREMO!!!!!!!!!!!!!!!!!!!!!!!!!!!!! ⚠️⚠️⚠️⚠️⚠️⚠️⚠️
                 Las siguientes lineas comentadas destruirán el dataset en el origen. Este paso será necesario para poder publicar a Crossref los nuevos
@@ -626,24 +601,21 @@ def main():
 
                 cv = create_version(version_data, only, DOI, DOI_NEW, dir_path, total_files, correspondence, first)
 
-                print("--- Final response aster create_version is ", cv)
                 correspondence = cv[1]
                 cv_status = cv[0]
                 first = cv[2]
-                print("............ Finishing. correspondance, cv_status, first: ", correspondence, cv_status, first)
                 if cv_status == False:
                     logger.error("❌ main func 3: Cannot create version for {}".format(DOI))
                     raise RuntimeError(f"Massive error. Can't create {version.name}")
                 now = datetime.now()
                 logger.info("Dataset {} ended {} ".format(directory, now))
         except Exception as e:
-            logger.error("❌ Error with dataset 3 {}, Error {}".format( directory, e))
+            logger.error("❌ An exception was raised while creating dataset {}, Error {}".format( directory, e))
         try:
             for t in total_files:
                 all_total_files[t] = total_files[t]["new_id"]
         except Exception as e:
-            print("❌ An exception occured! Check the logs for more info.")
-            logger.error("❌", e)
+            logger.error("❌ An exception was raised in total files ", e)
     with open('correspondence_old_new.json', 'w') as outfile:
         json.dump(correspondence, outfile, indent=4, sort_keys=True)
     with open('all_data_files.json', 'w') as outfile:
