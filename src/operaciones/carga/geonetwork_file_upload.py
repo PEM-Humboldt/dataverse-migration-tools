@@ -1,7 +1,7 @@
 from pathlib import Path
 from src.operaciones.carga.file_upload import direct_upload_stream, generate_json_data
 from src.config import Config
-from src.utilitarios.files import read_json, write_csv
+from src.utilitarios.files import append_csv, read_json, write_csv
 from src.utilitarios.logger import logger
 import threading 
 from concurrent.futures import ThreadPoolExecutor
