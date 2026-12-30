@@ -14,8 +14,8 @@ config = Config()
 
 def load(file_metadata, version, pid, original_key, total_files, alias):    
     try:
-        print("=== Starting file upload ===")
-        print(f"Assigned PID {pid} VS original identifier {original_key}")
+        logger.info("=== Starting file upload ===")
+        logger.info(f"Assigned PID {pid} VS original identifier {original_key}")
 
         match alias:
             case config.dv_socioecologico_alias:

@@ -33,9 +33,9 @@ def load_gn():
     except Exception as e:
         logger.error("An error occured while saving the files.", e)
 
-def load_resource_files(pid, files_list, max_workers=3): #files_lis, reporte_rows, fieldnames,
-    print("PID ES ===============================>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>", pid)
-    print("FILES LIST ES ===============================>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>", files_list)
+def load_resource_files(pid, files_list, total_files, max_workers=3):
+    errors = []
+    fieldnames = ["pid", "filename", "size", "url", "estado", "detalle"]
     def process_single_file(file_metadata):
         filename = file_metadata['dataFile']['filename']
         size = int(file_metadata['dataFile']['filesize'])
@@ -44,7 +44,6 @@ def load_resource_files(pid, files_list, max_workers=3): #files_lis, reporte_row
         logger.info(f"Streaming file {filename} for {pid} - FILE SIZE: {size} - URL: {url}")
         try:
             storage_id, md5_val = direct_upload_stream(pid, size, url, filename)
-            total_files = []
 
             file_metadata['dataFile']['checksum']['value'] = md5_val
 
@@ -72,13 +71,17 @@ def load_resource_files(pid, files_list, max_workers=3): #files_lis, reporte_row
                 "detalle": str(e)
             }
 
-        # with csv_lock:
-        #     reporte_rows.append(row)
-        #     write_csv(reporte_rows, config.gn_data_dir, "reporte_migracion.csv", fieldnames=fieldnames)
+        with csv_lock:
+            append_csv(row, config.gn_data_dir, "reporte_migracion_archivos.csv", fieldnames=fieldnames)
 
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         executor.map(process_single_file, files_list)
 
+    if errors:
+        return False
+    else:
+        return True
+    
 def main():
     load_gn()
 

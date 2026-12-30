@@ -186,10 +186,10 @@ def update_files(files_list, total_files, DOI_NEW):
         total_files[old_id]['file'] = file
 
 def add_files(files_list, version, DOI, DOI_NEW, dir_path, total_files, alias, doi_correspondances):
-    for file in files_list:
-        logger.info("Uploading file: {0}".format(file["dataFile"]["filename"]))
-        storageIdentifier = None
-        try:
+    try:
+        for file in files_list:
+            logger.info("Uploading file: {0}".format(file["dataFile"]["filename"]))
+            storageIdentifier = None
             filename = file["dataFile"]["filename"]
             storageIdentifierId = file.get("dataFile").get("storageIdentifier")
             if storageIdentifierId:
@@ -238,21 +238,22 @@ def add_files(files_list, version, DOI, DOI_NEW, dir_path, total_files, alias, d
             if 'directoryLabel' in file:
                 df_dict['directoryLabel'] = file['directoryLabel']
             if 'label' in file:
-               df_dict['label'] = file['label']
+                df_dict['label'] = file['label']
             if 'provFreeform' in file:
                 df_dict["provFreeform"] = file['provFreeform']
             
             df.set(df_dict)
             logger.info("Current file is %s", df.json());
 
-            if alias == config.dv_goegrafico_alias:
-                load_resource_files(DOI_NEW, files_list)
-            else:
+            if alias != config.dv_goegrafico_alias:
                 load(file, version, DOI_NEW, value_key, total_files, alias)
 
-        except Exception as e:
-            logger.error("❌ add_files error. Error {}, filename {}, storageIdentifier {}, directory {}".format(e, filename, storageIdentifier, dir_path))
-            return False
+        if alias == config.dv_goegrafico_alias:
+            return load_resource_files(DOI_NEW, files_list, total_files)
+
+    except Exception as e:
+        logger.error("❌ add_files error. Error {}, filename {}, storageIdentifier {}, directory {}".format(e, filename, storageIdentifier, dir_path))
+        return False
 
     return True
 
