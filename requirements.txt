@@ -3,3 +3,4 @@ requests==2.34.2
 python_dotenv==1.2.4
 xmltodict==1.0.4
 openpyxl==3.1.5
+psycopg2==2.9.13

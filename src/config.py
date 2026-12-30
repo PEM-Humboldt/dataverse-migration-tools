@@ -37,3 +37,9 @@ class Config:
         self.gn_user = os.getenv('GN_USER')
         self.gn_password = os.getenv('GN_PASSWORD')
         self.gn_data_dir = os.getenv('GN_DATA_DIR')
+        
+        self.db_name = os.getenv('DB_NAME')
+        self.db_user = os.getenv('DB_USER')
+        self.db_password = os.getenv('DB_PASS')
+        self.db_host = os.getenv('DB_HOST')
+        self.db_port = os.getenv('DB_PORT')
