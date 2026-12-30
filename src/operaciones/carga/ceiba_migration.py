@@ -1,7 +1,7 @@
 from datetime import datetime
 import json
 from pathlib import Path
-from src.operaciones.carga.resources_upload import take_version, create_version
+from src.operaciones.carga.resources_upload import create_version
 from src.config import Config
 from src.utilitarios.logger import logger
 from src.utilitarios.files import write_csv, write_json
@@ -33,7 +33,6 @@ def main():
     for file in mapped_datasets.iterdir():
         file_name = file.name
         try:
-            print("FILEEEEEEEEEEEEEEE ", file, "===", file_name)
             now = datetime.now()
             logger.info("Dataset {} started {} ".format(file, now))
             total_files = json.loads('{}')
@@ -68,7 +67,6 @@ def main():
 
             cv = create_version(file_data, only, DOI, DOI_NEW, dir_path, total_files, correspondence, doi_correspondances, first, config.dv_biologico_alias)
 
-            print("--- Final response aster create_version is ", cv)
             correspondence = cv[1]
             cv_status = cv[0]
             first = cv[2]
@@ -76,7 +74,6 @@ def main():
 
             write_json(correspondence, Path(config.ceiba_data_dir), 'correspondence_old_new.json')
 
-            print("............ Finishing. correspondance, cv_status, first: ", correspondence, cv_status, first)
             if cv_status == False:
                 error_msg = cv[6] if len(cv) > 6 else f"Massive error. Can't create {file_name}"
                 logger.error("❌ main func 2: Cannot create version for {}".format(file_name))
@@ -84,7 +81,6 @@ def main():
             now = datetime.now()
             logger.info("Dataset {} ended {} ".format(file, now))
 
-            # Guardamos el resumen de este dataset en el reporte
             migration_report.append({
                 "original_resource": file_name,
                 "eml_short_name": recurso_id,

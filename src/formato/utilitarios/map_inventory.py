@@ -59,7 +59,7 @@ def attach_inventory_data(full_index, identifier, inventory_type, resource_dict=
     type_data = full_index.get(inventory_type, {}).get(identifier)
 
     if not type_data:
-        logger.warning(f"No se encontró coincidencia para el recurso: {identifier}")
+        logger.warning(f"No se encontró coincidencia en el inventario I2D para el recurso: {identifier}")
         return resource_dict | {"inventory": {}}
 
     # Compara contra "Proyecto macro" y "General"
