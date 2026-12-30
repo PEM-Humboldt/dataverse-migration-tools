@@ -7,15 +7,13 @@ from src.operaciones.carga.biocultural_migration import checks_if_migrated
 from src.utilitarios.files import append_csv, write_json
 from src.utilitarios.logger import logger
 
-def process_file(file, dir_path, data_dir, report_fields, all_total_files, correspondence, doi_correspondances, idx, batch_size, column_name, alias):
+def process_file(file, dir_path, all_total_files, correspondence, doi_correspondances, column_name, alias, data_lock):
     file_name = file.name
 
     DOI = None
     DOI_NEW = None
     first = True
     only = True
-
-    migration_row = None
 
     logger.info(f"/////////////// Starting to upload data for {file_name} ///////////////")
     try:
@@ -30,24 +28,25 @@ def process_file(file, dir_path, data_dir, report_fields, all_total_files, corre
 
         # Checks if field already exists
         recurso_id = checks_if_migrated(file_data, file)
-        if recurso_id in doi_correspondances:
-            logger.info(f"Omitiendo {file_name}: ya fue migrado con DOI {doi_correspondances[recurso_id]}")
-            migration_row = {
-                "original_resource": file_name,
-                column_name: recurso_id,
-                "new_doi": doi_correspondances[recurso_id],
-                "status": "SKIPPING ALREADY EXISTS",
-                "error_detail": ""
-            }
-
-            return correspondence, doi_correspondances
+        with data_lock:
+            if recurso_id in doi_correspondances:
+                logger.info(f"Omitiendo {file_name}: ya fue migrado con DOI {doi_correspondances[recurso_id]}")
+                return {
+                    "original_resource": file_name,
+                    column_name: recurso_id,
+                    "new_doi": doi_correspondances[recurso_id],
+                    "status": "SKIPPING ALREADY EXISTS",
+                    "error_detail": ""
+                }
 
         cv = create_version(file_data, only, DOI, DOI_NEW, dir_path, total_files, correspondence, doi_correspondances, first, alias)
 
-        correspondence = cv[1]
+        with data_lock:
+            correspondence.update(cv[1])
+            doi_correspondances.update(cv[5])
+        
         cv_status = cv[0]
         first = cv[2]
-        doi_correspondances = cv[5]
 
         if cv_status == False:
             error_msg = cv[6] if len(cv) > 6 else f"Massive error. Can't create {file_name}"
@@ -56,7 +55,7 @@ def process_file(file, dir_path, data_dir, report_fields, all_total_files, corre
         now = datetime.now()
         logger.info("Dataset {} ended {} ".format(file, now))
 
-        migration_row = {
+        return {
             "original_resource": file_name,
             column_name: recurso_id,
             "new_doi": cv[4],
@@ -66,7 +65,7 @@ def process_file(file, dir_path, data_dir, report_fields, all_total_files, corre
 
     except Exception as e:
         logger.error("❌ Exception raised, error with dataset {}, Error {}".format( file_name, e))
-        migration_row = {
+        return {
             "original_resource": file_name,
             column_name: locals().get("recurso_id", ""),
             "new_doi": doi_correspondances.get(locals().get("recurso_id", ""), ""),
@@ -75,11 +74,10 @@ def process_file(file, dir_path, data_dir, report_fields, all_total_files, corre
         }
 
     finally:
-        save_progress(total_files, all_total_files, migration_row, data_dir, report_fields, idx, batch_size, correspondence, doi_correspondances)
+        with data_lock:
+            save_progress(total_files, all_total_files)
     
-    return correspondence, doi_correspondances
-
-def save_progress(total_files, all_total_files, migration_row, data_dir, report_fields, idx, batch_size, correspondence, doi_correspondances):
+def save_progress(total_files, all_total_files):
     try:
         for t in total_files:
             all_total_files[t] = total_files[t]["new_id"]
@@ -87,11 +85,6 @@ def save_progress(total_files, all_total_files, migration_row, data_dir, report_
     except Exception as e:
         print("❌ An exception occured! Check the logs for more info.")
         logger.error("❌ An exception occured! %s", e)
-
-    append_csv(migration_row, data_dir, 'migration_report.csv', report_fields)
-
-    if idx % batch_size == 0:
-        save_report_files(correspondence, all_total_files, doi_correspondances, data_dir)
 
 def save_report_files(correspondence, all_total_files, doi_correspondances, data_dir):
     write_json(correspondence, data_dir, 'correspondence_old_new.json')

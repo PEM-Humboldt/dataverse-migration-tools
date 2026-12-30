@@ -33,9 +33,7 @@ def load_gn():
     except Exception as e:
         logger.error("An error occured while saving the files.", e)
 
-def load_resource_files(pid, files_list, max_workers=3): #files_lis, reporte_rows, fieldnames,
-    print("PID ES ===============================>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>", pid)
-    print("FILES LIST ES ===============================>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>", files_list)
+def load_resource_files(pid, files_list, max_workers=2):
     def process_single_file(file_metadata):
         filename = file_metadata['dataFile']['filename']
         size = int(file_metadata['dataFile']['filesize'])

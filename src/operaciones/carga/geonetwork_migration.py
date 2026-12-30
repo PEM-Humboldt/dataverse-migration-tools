@@ -1,10 +1,13 @@
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from pathlib import Path
+import threading
 
 from src.config import Config
 from src.utilitarios.logger import logger
 from src.utilitarios.migration import get_original_id
 from src.operaciones.carga.common import load_state, process_file, save_report_files
+from utilitarios.files import append_csv
 
 config = Config()
 
@@ -12,8 +15,7 @@ def checks_if_migrated(file_data, file):
     return get_original_id(file_data.get('datasetVersion', {}))
 
 def main():
-    print("==== Starting main...")
-    logger.info("==== Starting resources upload to Dataverse version 6.10.1...")
+    logger.info("==== Starting Geonetwork's resources upload to Dataverse version 6.10.1...")
     now = datetime.now()
 
     data_dir = Path(config.gn_data_dir)
@@ -22,7 +24,7 @@ def main():
 
     logger.info("Program started {}".format(now))
     logger.info(f"Using {mapped_datasets} as source")
-    num_dirs = sum(1 for item in mapped_datasets.iterdir() if item.is_dir())
+    num_dirs = sum(1 for item in mapped_datasets.iterdir())
     logger.info(f"Number of mapped resources to upload: {num_dirs}")
 
     correspondence, all_total_files, doi_correspondances = load_state(data_dir)
@@ -34,13 +36,44 @@ def main():
         "status",
         "error_detail"]
     
-    try:
-        for idx, file in enumerate(mapped_datasets.iterdir(), start=1):
-            dir_path = data_dir / "inventory"
-            correspondence, doi_correspondances = process_file(file, dir_path, data_dir, report_fields, all_total_files, correspondence, doi_correspondances, idx, batch_size, "original_id", config.dv_goegrafico_alias)
+    data_lock = threading.Lock()
+    
+    try:        
+        files = [item for item in mapped_datasets.iterdir() if item.is_file()]
+        
+        count = 0
+        max_workers = 2
+        
+        dir_path = data_dir / "inventory"
 
+        with ThreadPoolExecutor(max_workers = max_workers) as executor:
+            futures = [
+                executor.submit(
+                    process_file,
+                    file, 
+                    dir_path, 
+                    all_total_files, 
+                    correspondence, 
+                    doi_correspondances,
+                    "original_id", 
+                    config.dv_goegrafico_alias,
+                    data_lock
+                ) for file in files
+            ]
+
+            for future in as_completed(futures):
+                migration_row = future.result()
+                count += 1
+
+                append_csv(migration_row, data_dir, 'migration_report.csv', report_fields)
+                
+                if count % batch_size == 0:
+                    with data_lock:
+                        save_report_files(correspondence, all_total_files, doi_correspondances, data_dir)
+                        
     finally:
-        save_report_files(correspondence, all_total_files, doi_correspondances, data_dir)
+        with data_lock:
+            save_report_files(correspondence, all_total_files, doi_correspondances, data_dir)
 
     now = datetime.now()
     logger.info("Program ended {}".format(now))
